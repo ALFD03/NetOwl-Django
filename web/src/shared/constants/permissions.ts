@@ -17,20 +17,27 @@ export const PERMISSIONS = {
   VIEW_CRM: 'can_view_crm',
   VIEW_IMPORTS: 'can_view_imports',
   VIEW_SUPPORT: 'can_view_support',
+  VIEW_SUBS_DASHBOARD: 'can_view_subs_dashboard',
+  VIEW_CRM_DASHBOARD: 'can_view_crm_dashboard',
+  VIEW_SUPPORT_DASHBOARD: 'can_view_support_dashboard',
   VIEW_SUBS_ANALYTICS: 'can_view_subs_analytics',
   VIEW_SUBS_RESULTS: 'can_view_subs_results',
   VIEW_SUBS_LIFETIME: 'can_view_subs_lifetime',
   VIEW_SUBS_SALES: 'can_view_subs_sales',
+  VIEW_SUBS_BUSINESS_UNITS: 'can_view_subs_business_units',
   VIEW_ETA: 'can_view_eta',
   VIEW_CRM_ANALYTICS: 'can_view_crm_analytics',
   VIEW_CRM_RESULTS: 'can_view_crm_results',
   VIEW_SUPPORT_ANALYTICS: 'can_view_support_analytics',
   VIEW_SUPPORT_RESULTS: 'can_view_support_results',
+  VIEW_SUPPORT_ABIERTOS: 'can_view_support_abiertos',
   VIEW_IMPORTS_SUBS: 'can_view_imports_subs',
   VIEW_IMPORTS_CRM: 'can_view_imports_crm',
   VIEW_IMPORTS_SUPPORT: 'can_view_imports_support',
   VIEW_IMPORT_HISTORY: 'can_view_import_history',
   VIEW_COMISIONES: 'can_view_comisiones',
+  VIEW_ALL_PERIODS: 'can_view_all_periods',
+  VIEW_ALL_BUSINESS_UNITS: 'can_view_all_business_units',
   VIEW_USERS: 'can_view_users',
   VIEW_AUDITORIA: 'can_view_auditoria',
   IMPORT_DATA: 'can_import_data',
@@ -43,6 +50,7 @@ export const PERMISSIONS = {
   MANAGE_SUPPORT_USERS: 'can_manage_support_users',
   MANAGE_COMISIONES: 'can_manage_comisiones',
   REOPEN_COMISIONES: 'can_reopen_comisiones',
+  DELETE_COMISIONES: 'can_delete_comisiones',
   CREATE_USERS: 'can_create_users',
   EDIT_USER_PERMISSIONS: 'can_edit_user_permissions',
   CHANGE_PASSWORDS: 'can_change_passwords',
@@ -79,7 +87,7 @@ export const DEFAULT_GROUP_PERMISSIONS = Object.fromEntries(
 
 /**
  * Matriz con la que se abre el formulario de "Nuevo Usuario": solo el modulo de
- * suscripciones, que es el que abre su dashboard.
+ * suscripciones y su dashboard.
  *
  * Es el espejo de `PERMISOS_INICIALES` en services/config/models.py, y hay que
  * mantener las dos listas de acuerdo (ver CLAUDE.md): el backend lo aplica a la
@@ -90,6 +98,7 @@ export const DEFAULT_GROUP_PERMISSIONS = Object.fromEntries(
 export const DEFAULT_USER_PERMISSIONS = {
   ...DEFAULT_GROUP_PERMISSIONS,
   [PERMISSIONS.VIEW_SUBSCRIPTIONS]: true,
+  [PERMISSIONS.VIEW_SUBS_DASHBOARD]: true,
 } as Record<Permission, boolean>;
 
 /**
@@ -132,10 +141,13 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
     tone: 'blue',
     perms: [
       { key: PERMISSIONS.VIEW_SUBSCRIPTIONS, label: 'Entrar al módulo', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUBS_DASHBOARD, label: 'Dashboard', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUBS_ANALYTICS, label: 'Subscriptions Analytics', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUBS_RESULTS, label: 'Subscriptions Results', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUBS_LIFETIME, label: 'Life Time Cycle', section: 'Ver' },
-      { key: PERMISSIONS.VIEW_SUBS_SALES, label: 'Sales Report & Business Units', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUBS_SALES, label: 'Sales Report', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUBS_BUSINESS_UNITS, label: 'Business Units', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_ALL_BUSINESS_UNITS, label: 'Todas las unidades de negocio (sin él, solo las asignadas a cada usuario)', section: 'Ver' },
       { key: PERMISSIONS.VIEW_ETA, label: 'Reporte Regulatorio ETA', section: 'Ver' },
       { key: PERMISSIONS.VIEW_IMPORTS_SUBS, label: 'Página de importación', section: 'Ver' },
       { key: PERMISSIONS.IMPORT_SUBS, label: 'Cargar el CSV de suscripciones', section: 'Cargar y calcular' },
@@ -162,6 +174,7 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
     tone: 'purple',
     perms: [
       { key: PERMISSIONS.VIEW_CRM, label: 'Entrar al módulo', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_CRM_DASHBOARD, label: 'Dashboard', section: 'Ver' },
       { key: PERMISSIONS.VIEW_CRM_ANALYTICS, label: 'CRM Analytics', section: 'Ver' },
       { key: PERMISSIONS.VIEW_CRM_RESULTS, label: 'CRM Results', section: 'Ver' },
       { key: PERMISSIONS.VIEW_IMPORTS_CRM, label: 'Página de importación', section: 'Ver' },
@@ -176,12 +189,14 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
     tone: 'green',
     perms: [
       { key: PERMISSIONS.VIEW_SUPPORT, label: 'Entrar al módulo', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUPPORT_DASHBOARD, label: 'Dashboard', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUPPORT_ANALYTICS, label: 'Support Analytics', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUPPORT_RESULTS, label: 'Support Results', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUPPORT_ABIERTOS, label: 'Tickets abiertos (Dashboard)', section: 'Ver' },
       { key: PERMISSIONS.VIEW_IMPORTS_SUPPORT, label: 'Página de importación', section: 'Ver' },
       { key: PERMISSIONS.IMPORT_SUPPORT, label: 'Cargar el CSV de soporte', section: 'Cargar y calcular' },
       { key: PERMISSIONS.RUN_SUPPORT_ANALYSIS, label: 'Ejecutar el análisis de soporte', section: 'Cargar y calcular' },
-      { key: PERMISSIONS.MANAGE_SUPPORT_USERS, label: 'Administrar el directorio de soporte', section: 'Administrar' },
+      { key: PERMISSIONS.MANAGE_SUPPORT_USERS, label: 'Administrar el directorio de soporte y el catálogo de etapas', section: 'Administrar' },
     ],
   },
   {
@@ -193,6 +208,7 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
       { key: PERMISSIONS.VIEW_COMISIONES, label: 'Ver el informe de comisiones', section: 'Ver' },
       { key: PERMISSIONS.MANAGE_COMISIONES, label: 'Calcular, revisar y cerrar periodos; supervisores por UN y condiciones', section: 'Administrar' },
       { key: PERMISSIONS.REOPEN_COMISIONES, label: 'Reabrir un periodo cerrado (archiva el cierre)', section: 'Administrar' },
+      { key: PERMISSIONS.DELETE_COMISIONES, label: 'Borrar un informe en borrador (no se deshace)', section: 'Administrar' },
     ],
   },
   {
@@ -211,6 +227,7 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
     icon: KeyRound,
     tone: 'red',
     perms: [
+      { key: PERMISSIONS.VIEW_ALL_PERIODS, label: 'Ver todos los periodos evaluados (sin él, solo el último)', section: 'Ver' },
       { key: PERMISSIONS.IMPORT_DATA, label: 'Cargar cualquier CSV (comodín de los tres módulos)', section: 'Cargar y calcular' },
       { key: PERMISSIONS.RUN_CALCULATIONS, label: 'Ejecutar cualquier análisis (comodín de los tres módulos)', section: 'Cargar y calcular' },
     ],

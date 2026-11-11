@@ -30,23 +30,26 @@ Todas viven en el esquema del entorno (`DB_SCHEMA`): la conexión fija
 | `auth_user` | Django | Cuentas |
 | `config_profile` | `services.config.Profile` | Rol, grupo y matriz de permisos por usuario |
 | `config_permissiongroup` | `services.config.PermissionGroup` | Plantillas de permisos reutilizables |
+| `config_profile_unidades_negocio` | M2M `Profile.unidades_negocio` | Las unidades de negocio (`Coordinador`) que ve un usuario sin `can_view_all_business_units`. Solo del usuario: los grupos no la llevan (`config/0016`) |
 | `catalogo_estados` | `Estado` | Entidad federal |
 | `catalogo_sites` | `Site` | Sede regional + `orden` comercial |
 | `catalogo_coordinadores` | `Coordinador` | Unidad de negocio: el grupo de zonas por el que agrupa Unidades de negocio. `persona` (FK nullable a `catalogo_personas_ventas`) es quien la lleva; una persona puede llevar varias |
-| `catalogo_personas_ventas` | `catalogos.PersonaVentas` | Directorio de ventas: nombre, apellido, `cargo` (`asesor`, `supervisor`, `coord_oficina`, `coord_un`), `medio` (el literal de `Medio`; único sin distinguir mayúsculas), `medio_supervisor` (el de `Oportunidad/Administrador` cuando Odoo lo escribe distinto; vacío es el mismo que `medio`; solo los cargos que supervisan; único sobre el literal que vale en esa columna) y `usuario_odoo` (el de `Vendedor`, con `(User)`; obligatorio solo en el coordinador de oficina) |
+| `catalogo_personas_ventas` | `catalogos.PersonaVentas` | Directorio de ventas: nombre, apellido, `cargo` (`asesor`, `supervisor`, `coord_oficina`, `coord_un`), `medio` (el literal de `Medio`; único sin distinguir mayúsculas), `medio_supervisor` (el de `Oportunidad/Administrador` cuando Odoo lo escribe distinto; vacío es el mismo que `medio`; solo los cargos que supervisan; único sobre el literal que vale en esa columna) `usuario_odoo` (el de `Vendedor`, con `(User)`; obligatorio solo en el coordinador de oficina) `estado_fijo` (FK nullable a `catalogo_estados`, solo el asesor: el estado de su bono por meta fijado a mano; vacío es el de la zona donde tiene más clientes) y `site` (FK `PROTECT` nullable a `catalogo_sites`, solo la coordinadora de oficina: el site del Sales Report bajo el que sale) |
+| `catalogo_objetivos_ventas_oficina` | `catalogos.ObjetivoVentasOficina` | Objetivo de ventas de las coordinadoras de oficina: `persona` (FK `CASCADE` nullable a un `coord_oficina`; nula es el **general**), `desde` (`YYYY-MM`, nulo = desde siempre), `ventas` (cantidad al mes), `nota`. Manda el individual vigente sobre el general vigente; la unicidad de (persona, desde) la comprueba la vista |
 | `catalogo_zonas` | `Zona` | Nodo de red: site, estado, tecnología, coordinador |
 | `catalogo_planes` | `Plan` | Producto contratable; único por `(nombre, tarifa)`. `plan_regulador` (FK, nullable) dice con qué fila se declara |
 | `catalogo_planes_reguladores` | `PlanRegulador` | Producto **declarado** a la reguladora: nombre, tecnología, persona, Mbps, precio, TV y `es_transporte`. Varios planes comerciales colapsan en uno |
 | `catalogo_productos_ignorados` | `ProductoIgnorado` | Nombres del export que no se registrarán, por `area` (`productos`, `estructura`, `ventas`); únicos por `(area, nombre)` |
 | `catalogo_objetivos` | `ObjetivoComercial` | Objetivos por nivel (general, sucursal, estado, site, coordinador, zona, zona-sucursal); `sucursal` es el texto del export en los niveles que la usan: `desde` (`YYYY-MM`, nulo = siempre; el general es una sola fila y siempre nulo), `crecimiento_pct` y `churn_pct` (nulo = se hereda). Lo escribe la pestaña Objetivos del catálogo; lo lee `analytics/objetivos.py` y lo aplica el cliente |
 | `catalogo_objetivos_mes` | `ObjetivoMes` | Excepción de un mes concreto al objetivo general |
+| `catalogo_zonas_sin_objetivo` | `ZonaSinObjetivo` | Zonas apartadas del cumplimiento (las nuevas): `zona` (uno a uno, `CASCADE`), `desde`/`hasta` (`YYYY-MM`, incluidos, nulos = sin límite), `nota`. Lo aplica el cliente al pintar (`lib/objetivos.ts`) |
 | `catalogo_objetivos_semaforo` | `SemaforoObjetivos` | Fila única con los umbrales de color, fijos: crecimiento y cumplimiento "verde desde", churn "verde hasta" |
 | `catalogo_departamentos` | `Departamento` | Área a la que pertenece un usuario de soporte |
 | `catalogo_usuarios_soporte` | `UsuarioSoporte` | Directorio de soporte: `nombre_odoo` (el literal exacto del export, con el sufijo `(User)`), nombre, apellido, departamento vigente (FK obligatoria, `PROTECT`), `fecha_ingreso` y `fecha_egreso` (la baja: no se borra a nadie) |
 | `catalogo_usuarios_soporte_historial` | `HistorialDepartamento` | Departamentos por los que ha pasado cada usuario: `desde` (nulo = desde el ingreso) y departamento. Decide el departamento de una persona en cada mes |
 | `comisiones_supervisor_unidad` | `SupervisorUnidad` | A qué coordinador de UN responde cada supervisor (una fila por supervisor; sin fila, sus ventas no pagan a ningún coordinador de UN). Lo único de la estructura de ventas que no sale de la venta |
-| `comisiones_condiciones` | `CondicionesComision` | Fila única: montos, tramos (JSON) del asesor y del coordinador de UN, día promocional habitual, días de espera y `dia_corte` (el día del mes siguiente que se propone como corte de los pagos adelantados) |
-| `comisiones_periodos` | `ComisionPeriodo` | Un mes de comisiones: `inicio` e `inicio_promo` (la ventana llega al fin de mes; desde `inicio_promo` solo cuenta lo adelantado), `corte_adelantos` (nulo: el `dia_corte` habitual), `estado` (borrador/cerrado), `cumplimiento_general_pct` (el de todos los supervisores y coord. de oficina sin uno propio), `tasa_conatel` y `tasa_conatel_publicada` (el bolívar oficial del día 1 del mes siguiente, con que se paga) y, al cerrar, `condiciones` y `resumen` congelados |
+| `comisiones_condiciones` | `CondicionesComision` | Fila única: montos, tramos (JSON) del asesor y del coordinador de UN, `bonos_meta` (JSON: una tabla de tramos por `estado_id`), día promocional habitual, días de espera y `dia_corte` (el día del mes siguiente que se propone como corte de los pagos adelantados) |
+| `comisiones_periodos` | `ComisionPeriodo` | Un mes de comisiones: `inicio` e `inicio_promo` (la ventana llega al fin de mes; desde `inicio_promo` solo cuenta lo adelantado), `corte_adelantos` (nulo: el `dia_corte` habitual), `estado` (borrador/cerrado), `tasa_conatel` y `tasa_conatel_publicada` (el bolívar oficial del día 1 del mes siguiente, con que se paga) y, al cerrar, `condiciones` y `resumen` congelados |
 | `comisiones_revisiones` | `RevisionComision` | Decisión sobre una venta en revisión: contarla en su periodo o no contarla (no se paga). En el primer periodo, también si lo instalado en los días promocionales del mes anterior ya se cobró allí (`ya_pagada`) o toca aquí (`normal`). Única por `(orden, periodo_origen)` |
 | `comisiones_ventas_manuales` | `VentaManual` | Una venta agregada a mano a un periodo, con su nota: cuenta en él se instalara cuando se instalara. Única por `(orden, periodo)` |
 | `comisiones_indicadores` | `IndicadorComision` | Por periodo y persona: `cumplimiento_pct` propio (supervisor, coord. de oficina; sustituye al general) y `crecimiento_pct` a mano (coord. de UN) |
@@ -79,6 +82,7 @@ Todas viven en el esquema del entorno (`DB_SCHEMA`): la conexión fija
 | `crm_clients` | `import_crm_csv` | Una fila por oportunidad. `TRUNCATE` |
 | `crm_logs` | `import_crm_csv` | Un movimiento entre etapas por fila. `TRUNCATE` |
 | `support_tickets` | `import_support_csv` | Un ticket por fila. `DROP` + `CREATE` |
+| `support_ticket_logs` | `import_support_logs_csv` | Un cambio de etapa por fila («Registros de tiempo»). **No se reemplaza nunca**: cada lote se suma con `INSERT … ON CONFLICT (log_id) DO NOTHING` |
 
 Columnas principales de `subscriptions` / `subscriptions-b`: `orden_producto`,
 `producto`, `cliente`, `ci`, `sucursal`, `zona`, `municipio`, `tipo`, `estado`,
@@ -115,7 +119,15 @@ transición por oportunidad.
 `support_tickets`: `id` (PK), `ticket_sequence`, `cliente`, `etapa`,
 `grupo_trabajo`, `asignado_a`, `creado_por`, `sucursal`, `zona`, `tipo_solicitud`,
 `razon_falla`, `solucion_falla`, `creado_el`, `primera_fecha_asignada`,
-`ultima_actualizacion_etapa`, `duracion_total_horas`.
+`ultima_actualizacion_etapa`, `duracion_total_horas`. Es el export tal cual: lo
+que ATC escaló dice el grupo de Soporte, y el reparto entre los dos grupos se hace
+al leer (`escalamiento.incorporar_escalamiento`), no se guarda.
+
+`support_ticket_logs` (DDL explícito, `logs.ensure_logs_schema`): `log_id` (PK, el
+ID del registro en Odoo, único entre todos los tickets), `ticket_sequence`,
+`creado_el`, `etapa_anterior` (vacía en el log de creación), `etapa_nueva`,
+`duracion_horas` (la de Odoo; se guarda pero no se usa para medir) e
+`importado_en`. Índices por `(ticket_sequence, creado_el)` y por `creado_el`.
 
 ---
 
@@ -198,13 +210,19 @@ dimensiones.
 | `support_cierre_historico` | `periodo_reporte` (`YYYY-MM`, único) y **todo el bloque como un único JSONB `metricas`** |
 | `support_dimensiones_historico` | `periodo_reporte`, `grupo_trabajo`, `dimension`, `valor`, `metricas` (JSONB) |
 | `support_metricas_globales` | Fila única (`id = 1`): `resumen_global`, `por_grupo_trabajo`, `periodos_evaluados` |
+| `support_ticket_flujo` | Una fila por ticket con logs, **rehecha entera** en cada análisis (`flujo._persistir_flujo`): `creado` (su primer log), `completa` (el primer log es la creación), `origen` (`atc`/`soporte`), `escalado_el`, `ultimo_log`, `etapa_actual`/`equipo_actual`/`tipo_actual`, `primer_cierre`, `reaperturas`, `transferencia_sin_escalar`, entrada y salida de la cola de cada equipo y `h_<equipo>_<tipo>`: horas en cola, pausa, gestión y sin clasificar de ATC y de Soporte. Lo leen las cohortes (de aquí sale cuándo escaló cada ticket) y los tickets abiertos |
+| `catalogo_etapas_soporte` | ORM (`EtapaSoporte`): `nombre` (único sin caja), `equipo` (`atc`/`soporte`/`compartida`), `tipo` (`cola`/`pausa`/`gestion`). Las de cierre no van aquí |
 | `support_day_metrics` | `periodo_reporte` (`YYYY-MM`, único) y `dia1`…`dia31` (JSON en texto). Cada día es `{"global": {...}, "global_grupos": {...}, "grupos": {...}, "incidencia_zonas": {...}}`: el corte acumulado del mes hasta ese día. `grupos` e `incidencia_zonas` tienen la forma del bloque del periodo; `global` (la cohorte completa) y `global_grupos` (la misma por equipo) se leen aparte de los 31 días a la vez para las tarjetas del día |
 
 Dentro del JSONB, las claves siguen `SUPPORT_VOLUME_FIELDS`,
 `SUPPORT_RATE_FIELDS` y, por cada medida de tiempo, once columnas
 (`tiempo_<stat>_<medida>_horas`, `pct_excede_promedio_<medida>`,
-`muestra_<medida>`). `queries.get_support_cierre_historico` las aplana antes de
-servirlas.
+`muestra_<medida>`), más la composición del tiempo
+(`composicion_<tipo>_horas` y `muestra_composicion`). Los volúmenes y tasas
+incluyen el escalamiento (`tickets_escalados[_periodo|_arrastre]`,
+`tickets_recibidos_escalados`, `pct_escalados*`, `pct_recibidos_escalados`) y las
+medidas de tiempo, `escalamiento`. `queries.get_support_cierre_historico` las
+aplana antes de servirlas.
 
 ---
 
@@ -223,6 +241,7 @@ servirlas.
 | `support_*` | Importación de soporte + `run_support_analysis` | Páginas de soporte |
 | `catalogo_*` (planes, zonas, sites…) | Módulo de Catálogos, `cargar_catalogos` | **Solo `core/fixtures.py`** |
 | `catalogo_personas_ventas` | Catálogos › Ventas | `personas_fuera_del_directorio` (Notificaciones), Comisiones |
+| `catalogo_objetivos_ventas_oficina` | Catálogos › Ventas › Objetivos | Sales Report (`coordinadoras_oficina.get_coordinadoras_oficina`) |
 | `comisiones_*` | Módulo de Comisiones | Módulo de Comisiones |
 | `catalogo_departamentos`, `catalogo_usuarios_soporte`, `catalogo_usuarios_soporte_historial` | Pantalla `/support/users/` | `usuarios_fuera_del_directorio`, `tickets_tras_la_baja`, `anotar_departamentos` |
 | `analysis_jobs` | Vistas de lanzamiento y worker | Sondeo de la interfaz |

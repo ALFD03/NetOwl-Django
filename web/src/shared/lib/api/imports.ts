@@ -7,7 +7,7 @@
  */
 
 import { apiClient } from './client';
-import { startAndFollow, type AnalysisJob } from './jobs';
+import { startAndFollow, startBatch, type AnalysisJob } from './jobs';
 
 import type { ApiMessageResponse } from './types';
 
@@ -47,10 +47,16 @@ export const importsApi = {
   importFacturas: (file: File) => upload('/imports/api/import-facturas/', file),
   importCrm: (file: File) => upload('/imports/api/import-crm/', file),
   importSupport: (file: File) => upload('/imports/api/import-support/', file),
+  /** Suma un lote de logs de etapa: no reemplaza, cada log entra una sola vez. */
+  importSupportLogs: (file: File) => upload('/imports/api/import-support-logs/', file),
   runSubscriptionsAnalysis: (month: string | null, onProgress?: (job: AnalysisJob) => void) =>
     run('/imports/api/run-analysis/', month, onProgress),
   runCrmAnalysis: (month: string | null, onProgress?: (job: AnalysisJob) => void) =>
     run('/imports/api/run-crm-analysis/', month, onProgress),
   runSupportAnalysis: (month: string | null, onProgress?: (job: AnalysisJob) => void) =>
     run('/imports/api/run-support-analysis/', month, onProgress),
+  /** Varios meses de una vez: un job por mes, encolados en un solo POST. */
+  runSubscriptionsAnalysisBatch: (months: string[]) => startBatch('/imports/api/run-analysis/', months),
+  runCrmAnalysisBatch: (months: string[]) => startBatch('/imports/api/run-crm-analysis/', months),
+  runSupportAnalysisBatch: (months: string[]) => startBatch('/imports/api/run-support-analysis/', months),
 };

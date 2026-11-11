@@ -7,8 +7,8 @@ propio porque los usan dos: Subscriptions y Comisiones.
 
 El modulo se reparte en grupos, una pagina cada uno y un permiso cada uno:
 **Productos** (planes y reguladores; el permiso operacional), **Estructura**
-(zonas, sites y estados; el comercial) y **Ventas** (coordinadores y
-objetivos; el de ventas). **Notificaciones** junta lo pendiente de cada area
+(zonas, sites y estados; el comercial) y **Ventas** (directorio, coordinadores
+y objetivos, tambien los de ventas de las oficinas; el de ventas). **Notificaciones** junta lo pendiente de cada area
 —lo que esta en los datos importados y nadie registro— y lo que se decidio
 ignorar; cada usuario ve ahi solo las areas que administra.
 
@@ -51,6 +51,7 @@ from services.catalogos.models import (
     CARGO_CHOICES,
     CARGO_CON_USUARIO,
     CARGOS_QUE_SUPERVISAN,
+    ObjetivoVentasOficina,
     PersonaVentas,
 )
 from services.config.decorators import permission_required
@@ -82,6 +83,7 @@ from services.subscriptions.models import (
     SemaforoObjetivos,
     Site,
     Zona,
+    ZonaSinObjetivo,
 )
 
 logger = logging.getLogger(__name__)
@@ -219,6 +221,12 @@ def _persona(p: PersonaVentas) -> dict[str, Any]:
         "medio_supervisor": p.medio_supervisor,
         "usuario_odoo": p.usuario_odoo,
         "unidades": [u.nombre for u in p.unidades_negocio.all()],
+        # El estado del bono por meta, fijado a mano; nulo: el de sus clientes.
+        "estado_fijo_id": p.estado_fijo_id,
+        "estado_fijo": p.estado_fijo.nombre if p.estado_fijo_id else "",
+        # El site del Sales Report de una coordinadora de oficina.
+        "site_id": p.site_id,
+        "site": p.site.nombre if p.site_id else "",
     }
 
 
@@ -319,6 +327,10 @@ def _aplicar_persona(fila: PersonaVentas, data: dict, request) -> None:
         raise DatosInvalidos(
             "Lleva unidades de negocio: reasígnalas antes de cambiarle el cargo."
         )
+    if fila.pk and fila.cargo == CARGO_CON_USUARIO and cargo != CARGO_CON_USUARIO and fila.objetivos_ventas.exists():
+        raise DatosInvalidos(
+            "Tiene objetivos de ventas de oficina: bórralos antes de cambiarle el cargo."
+        )
     fila.cargo = cargo
     fila.medio = nombre_base(_texto(data, "medio", obligatorio=True, maximo=160))
     supervisa = nombre_base(_texto(data, "medio_supervisor", maximo=160)) if cargo in CARGOS_QUE_SUPERVISAN else ""
@@ -330,6 +342,20 @@ def _aplicar_persona(fila: PersonaVentas, data: dict, request) -> None:
         if not nombre_base(usuario):
             raise DatosInvalidos("El usuario de Odoo es obligatorio para un coordinador de oficina.")
     fila.usuario_odoo = usuario
+
+    # El site solo lo lleva la coordinadora de oficina; como el estado del
+    # asesor, si el cuerpo no lo trae se conserva.
+    if cargo != CARGO_CON_USUARIO:
+        fila.site = None
+    elif "site_id" in data:
+        fila.site = _relacion(Site, data, "site_id", obligatorio=False)
+
+    # El estado del bono solo lo lleva el asesor. Si el cuerpo no lo trae se
+    # conserva: hay escrituras que solo tocan los literales.
+    if cargo != "asesor":
+        fila.estado_fijo = None
+    elif "estado_fijo_id" in data:
+        fila.estado_fijo = _relacion(Estado, data, "estado_fijo_id", obligatorio=False)
 
     otras = PersonaVentas.objects.exclude(pk=fila.pk)
     if otras.filter(medio__iexact=fila.medio).exists():
@@ -563,6 +589,86 @@ def _aplicar_objetivo_mes(fila: ObjetivoMes, data: dict, request) -> None:
     fila.actualizado_por = request.user
 
 
+def _objetivo_oficina(o: ObjetivoVentasOficina) -> dict[str, Any]:
+    """Un tramo del objetivo de ventas de las oficinas; sin persona es el general."""
+    return {
+        "id": o.id,
+        "persona_id": o.persona_id,
+        "persona": o.persona.nombre_completo if o.persona_id else "",
+        "desde": o.desde or "",
+        "ventas": o.ventas,
+        "nota": o.nota,
+        "actualizado_por": o.actualizado_por.username if o.actualizado_por else "",
+        "actualizado_en": o.actualizado_en.strftime("%Y-%m-%d %H:%M"),
+    }
+
+
+def _aplicar_objetivo_oficina(fila: ObjetivoVentasOficina, data: dict, request) -> None:
+    """Vuelca el cuerpo sobre un tramo del objetivo de ventas de las oficinas.
+
+    La persona solo se fija al crearlo, como la entidad de un objetivo
+    comercial: vacia es el general. Tiene que ser coordinadora de oficina. La
+    unicidad de (persona, desde) se comprueba aqui porque la BD no puede.
+    """
+    if fila.pk is None:
+        persona = _relacion(PersonaVentas, data, "persona_id", obligatorio=False)
+        if persona is not None and persona.cargo != CARGO_CON_USUARIO:
+            raise DatosInvalidos(f"{persona.nombre_completo} no es coordinador de oficina.")
+        fila.persona = persona
+    fila.desde = _mes(data, "desde", obligatorio=False)
+
+    bruto = data.get("ventas")
+    try:
+        ventas = float(bruto)
+    except (TypeError, ValueError):
+        raise DatosInvalidos("Indica cuántas ventas al mes se esperan.") from None
+    if ventas < 1 or ventas != int(ventas):
+        raise DatosInvalidos("El objetivo de ventas es un número entero de 1 o más.")
+    fila.ventas = int(ventas)
+
+    if ObjetivoVentasOficina.objects.filter(persona=fila.persona, desde=fila.desde).exclude(pk=fila.pk).exists():
+        cuando = f"desde {fila.desde}" if fila.desde else "desde siempre"
+        quien = fila.persona.nombre_completo if fila.persona else "el general"
+        raise Duplicado(f"Ya hay un objetivo de ventas {cuando} para {quien}: edítalo.")
+    fila.nota = _texto(data, "nota")
+    fila.actualizado_por = request.user
+
+
+def _zona_sin_objetivo(z: ZonaSinObjetivo) -> dict[str, Any]:
+    """Un tramo en que una zona no se mide contra ningun objetivo."""
+    return {
+        "id": z.id,
+        "zona_id": z.zona_id,
+        "zona": z.zona.nombre,
+        "site": z.zona.site.nombre,
+        "coordinador": z.zona.coordinador.nombre if z.zona.coordinador_id else "",
+        "desde": z.desde or "",
+        "hasta": z.hasta or "",
+        "nota": z.nota,
+        "actualizado_por": z.actualizado_por.username if z.actualizado_por else "",
+        "actualizado_en": z.actualizado_en.strftime("%Y-%m-%d %H:%M"),
+    }
+
+
+def _aplicar_zona_sin_objetivo(fila: ZonaSinObjetivo, data: dict, request) -> None:
+    """Vuelca el cuerpo sobre el tramo sin objetivo de una zona.
+
+    La zona solo se fija al crearlo. Un tramo por zona: si ya tiene uno se
+    edita ese (se le cambia el `hasta`), no se crea otro.
+    """
+    if fila.pk is None:
+        zona = _relacion(Zona, data, "zona_id", obligatorio=True)
+        if ZonaSinObjetivo.objects.filter(zona=zona).exists():
+            raise Duplicado(f"{zona.nombre} ya está sin objetivo: edita su tramo.")
+        fila.zona = zona
+    fila.desde = _mes(data, "desde", obligatorio=False)
+    fila.hasta = _mes(data, "hasta", obligatorio=False)
+    if fila.desde and fila.hasta and fila.hasta < fila.desde:
+        raise DatosInvalidos("«Hasta» no puede ser anterior a «Desde».")
+    fila.nota = _texto(data, "nota")
+    fila.actualizado_por = request.user
+
+
 def _aplicar_semaforo(fila: SemaforoObjetivos, data: dict, request) -> None:
     """Vuelca el cuerpo sobre los umbrales de color (valores directos, en %)."""
     campos = (
@@ -624,12 +730,14 @@ def _permiso_ignorado(fila: ProductoIgnorado, data: dict) -> str:
 # lo administra. Anadir uno nuevo es anadir una entrada aqui y una pestana en
 # la interfaz. `permiso_fila`, si esta, decide el permiso mirando la fila: es
 # lo que reparte los ignorados entre los tres permisos segun su area.
+# `protegido` es el motivo con el que se niega borrar una fila que otra
+# referencia con `PROTECT` (por defecto, las zonas).
 CATALOGOS: dict[str, dict[str, Any]] = {
     "planes": {"modelo": Plan, "serializar": _plan, "aplicar": _aplicar_plan, "etiqueta": "plan", "permiso": PERMISO_OPERACIONAL},
     "reguladores": {"modelo": PlanRegulador, "serializar": _plan_regulador, "aplicar": _aplicar_plan_regulador, "etiqueta": "plan regulador", "permiso": PERMISO_OPERACIONAL},
     "ignorados": {"modelo": ProductoIgnorado, "serializar": _ignorado, "aplicar": _aplicar_ignorado, "etiqueta": "nombre ignorado", "permiso": PERMISO_OPERACIONAL, "permiso_fila": _permiso_ignorado},
     "zonas": {"modelo": Zona, "serializar": _zona, "aplicar": _aplicar_zona, "etiqueta": "zona", "femenino": True, "permiso": PERMISO_COMERCIAL},
-    "sites": {"modelo": Site, "serializar": _site, "aplicar": _aplicar_site, "etiqueta": "site", "permiso": PERMISO_COMERCIAL},
+    "sites": {"modelo": Site, "serializar": _site, "aplicar": _aplicar_site, "etiqueta": "site", "permiso": PERMISO_COMERCIAL, "protegido": "tiene zonas o coordinadoras de oficina asociadas. Reasígnalas primero."},
     "estados": {"modelo": Estado, "serializar": _estado, "aplicar": _aplicar_nombre, "etiqueta": "estado", "permiso": PERMISO_COMERCIAL},
     "coordinadores": {"modelo": Coordinador, "serializar": _coordinador, "aplicar": _aplicar_coordinador, "etiqueta": "unidad de negocio", "femenino": True, "permiso": PERMISO_VENTAS},
     "personas": {"modelo": PersonaVentas, "serializar": _persona, "aplicar": _aplicar_persona, "etiqueta": "persona", "femenino": True, "permiso": PERMISO_VENTAS},
@@ -638,6 +746,8 @@ CATALOGOS: dict[str, dict[str, Any]] = {
     # `borrable` responde por que no se puede borrar una fila concreta.
     "objetivos": {"modelo": ObjetivoComercial, "serializar": _objetivo, "aplicar": _aplicar_objetivo, "etiqueta": "objetivo", "permiso": PERMISO_VENTAS, "borrable": _borrar_objetivo},
     "objetivos_mes": {"modelo": ObjetivoMes, "serializar": _objetivo_mes, "aplicar": _aplicar_objetivo_mes, "etiqueta": "objetivo del mes", "permiso": PERMISO_VENTAS},
+    "zonas_sin_objetivo": {"modelo": ZonaSinObjetivo, "serializar": _zona_sin_objetivo, "aplicar": _aplicar_zona_sin_objetivo, "etiqueta": "zona sin objetivo", "femenino": True, "permiso": PERMISO_VENTAS},
+    "objetivos_oficina": {"modelo": ObjetivoVentasOficina, "serializar": _objetivo_oficina, "aplicar": _aplicar_objetivo_oficina, "etiqueta": "objetivo de ventas", "permiso": PERMISO_VENTAS},
     # Fila unica: se edita siempre la misma y no se borra.
     "semaforo": {"modelo": SemaforoObjetivos, "serializar": _semaforo, "aplicar": _aplicar_semaforo, "etiqueta": "semáforo", "permiso": PERMISO_VENTAS, "unico": True},
 }
@@ -694,7 +804,11 @@ def _listado(nombre: str) -> list[dict[str, Any]]:
     elif nombre == "coordinadores":
         consulta = consulta.select_related("persona")
     elif nombre == "personas":
-        consulta = consulta.prefetch_related("unidades_negocio")
+        consulta = consulta.select_related("estado_fijo", "site").prefetch_related("unidades_negocio")
+    elif nombre == "objetivos_oficina":
+        consulta = consulta.select_related("persona", "actualizado_por")
+    elif nombre == "zonas_sin_objetivo":
+        consulta = consulta.select_related("zona__site", "zona__coordinador", "actualizado_por")
     elif nombre == "planes":
         consulta = consulta.select_related("plan_regulador")
     elif nombre == "ignorados":
@@ -804,7 +918,8 @@ def notificaciones_view(request):
             "reguladores": _listado("reguladores") if permisos["operacional"] else [],
             "tiposPersona": _opciones(TIPO_PERSONA_CHOICES),
             "tecnologias": _opciones(TECNOLOGIA_CHOICES),
-            "sites": _listado("sites") if permisos["comercial"] else [],
+            # Tambien con ventas: el alta de una coordinadora de oficina pide su site.
+            "sites": _listado("sites") if permisos["comercial"] or permisos["ventas"] else [],
             "estados": _listado("estados") if permisos["comercial"] else [],
             "coordinadores": _listado("coordinadores") if permisos["comercial"] else [],
             "cargos": _opciones(CARGO_CHOICES),
@@ -812,9 +927,9 @@ def notificaciones_view(request):
             # registrado con otro: Odoo escribe distinto a la misma persona.
             "supervisores": [
                 _persona(p)
-                for p in PersonaVentas.objects.filter(cargo__in=CARGOS_QUE_SUPERVISAN).prefetch_related(
-                    "unidades_negocio"
-                )
+                for p in PersonaVentas.objects.filter(cargo__in=CARGOS_QUE_SUPERVISAN)
+                .select_related("estado_fijo", "site")
+                .prefetch_related("unidades_negocio")
             ] if permisos["ventas"] else [],
         },
     })
@@ -882,6 +997,8 @@ def ventas_view(request):
         },
         "coordinadores": _listado("coordinadores"),
         "objetivos": _listado("objetivos"),
+        "objetivosOficina": _listado("objetivos_oficina"),
+        "zonasSinObjetivo": _listado("zonas_sin_objetivo"),
         "objetivos_mes": _listado("objetivos_mes"),
         "semaforo": _semaforo(SemaforoObjetivos.actual()),
         "objetivosConfig": get_objetivos_config(),
@@ -1074,8 +1191,8 @@ def api_catalogo_eliminar(request):
             {
                 "status": "error",
                 "message": (
-                    f"No se puede eliminar este {catalogo['etiqueta']}: tiene zonas "
-                    "asociadas. Reasígnalas primero."
+                    f"No se puede eliminar {'esta' if catalogo.get('femenino') else 'este'} {catalogo['etiqueta']}: "
+                    + catalogo.get("protegido", "tiene zonas asociadas. Reasígnalas primero.")
                 ),
             },
             status=409,

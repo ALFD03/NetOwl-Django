@@ -7,6 +7,7 @@ import type {
   AreaCatalogo,
   CargoVentas,
   CatalogoNombrado,
+  CatalogoObjetivoOficina,
   CatalogoPersonaVentas,
   CatalogoUnidadNegocio,
   CatalogoObjetivo,
@@ -34,8 +35,21 @@ export type ZonaDraft = {
 };
 export type SiteDraft = { id?: number; nombre: string; orden: number };
 export type NombreDraft = { id?: number; nombre: string; tipo: 'estados' };
-export type PersonaDraft = Omit<CatalogoPersonaVentas, 'id' | 'unidades'> & { id?: number };
+export type PersonaDraft = Omit<CatalogoPersonaVentas, 'id' | 'unidades' | 'estado_fijo' | 'site'> & { id?: number };
 export type UnidadDraft = { id?: number; nombre: string; persona_id: number | null };
+/**
+ * Un tramo del objetivo de ventas de las oficinas. `persona_id` nulo es el
+ * general; las ventas van como texto para que el campo pueda quedar vacío.
+ */
+export type ObjetivoOficinaDraft = {
+  id?: number;
+  persona_id: number | null;
+  /** Quién lo tiene, para enseñarlo al editar (la persona no se cambia). */
+  etiqueta?: string;
+  desde: string;
+  ventas: string;
+  nota: string;
+};
 export type IgnoradoDraft = { id?: number; nombre: string; nota: string; area: AreaCatalogo };
 
 /**
@@ -146,6 +160,8 @@ export function personaDesde(literal: string, cargo: CargoVentas): PersonaDraft 
       medio: [partes[0], partes[corte]].filter(Boolean).join(' '),
       medio_supervisor: '',
       usuario_odoo: literal ? `${base} (User)` : '',
+      estado_fijo_id: null,
+      site_id: null,
     };
   }
   return {
@@ -155,6 +171,8 @@ export function personaDesde(literal: string, cargo: CargoVentas): PersonaDraft 
     medio: base,
     medio_supervisor: '',
     usuario_odoo: '',
+    estado_fijo_id: null,
+    site_id: null,
   };
 }
 
@@ -207,6 +225,7 @@ export function useCatalogos({
     () => (nuevaPersona?.literal ? personaDesde(nuevaPersona.literal, nuevaPersona.cargo) : null),
   );
   const [unidadDraft, setUnidadDraft] = useState<UnidadDraft | null>(null);
+  const [objetivoOficinaDraft, setObjetivoOficinaDraft] = useState<ObjetivoOficinaDraft | null>(null);
   const [nombreDraft, setNombreDraft] = useState<NombreDraft | null>(null);
   const [ignoradoDraft, setIgnoradoDraft] = useState<IgnoradoDraft | null>(null);
   const [objetivoDraft, setObjetivoDraft] = useState<ObjetivoDraft | null>(null);
@@ -261,11 +280,25 @@ export function useCatalogos({
       medio: fila.medio,
       medio_supervisor: fila.medio_supervisor,
       usuario_odoo: fila.usuario_odoo,
+      estado_fijo_id: fila.estado_fijo_id,
+      site_id: fila.site_id,
     });
 
   const nuevaUnidad = () => setUnidadDraft({ nombre: '', persona_id: null });
   const editarUnidad = (fila: CatalogoUnidadNegocio) =>
     setUnidadDraft({ id: fila.id, nombre: fila.nombre, persona_id: fila.persona_id });
+
+  const nuevoObjetivoOficina = (personaId: number | null = null) =>
+    setObjetivoOficinaDraft({ persona_id: personaId, desde: '', ventas: '', nota: '' });
+  const editarObjetivoOficina = (fila: CatalogoObjetivoOficina) =>
+    setObjetivoOficinaDraft({
+      id: fila.id,
+      persona_id: fila.persona_id,
+      etiqueta: fila.persona || 'General (todas las coordinadoras)',
+      desde: fila.desde,
+      ventas: String(fila.ventas),
+      nota: fila.nota,
+    });
 
   const nuevoNombre = (tipo: NombreDraft['tipo']) => setNombreDraft({ nombre: '', tipo });
   const editarNombre = (tipo: NombreDraft['tipo'], fila: CatalogoNombrado) =>
@@ -319,6 +352,7 @@ export function useCatalogos({
     setSiteDraft(null);
     setPersonaDraft(null);
     setUnidadDraft(null);
+    setObjetivoOficinaDraft(null);
     setNombreDraft(null);
     setIgnoradoDraft(null);
     setObjetivoDraft(null);
@@ -432,6 +466,7 @@ export function useCatalogos({
     siteDraft, setSiteDraft, nuevoSite, editarSite,
     personaDraft, setPersonaDraft, nuevaPersonaVacia, crearPersonaDesde, editarPersona,
     unidadDraft, setUnidadDraft, nuevaUnidad, editarUnidad,
+    objetivoOficinaDraft, setObjetivoOficinaDraft, nuevoObjetivoOficina, editarObjetivoOficina,
     nombreDraft, setNombreDraft, nuevoNombre, editarNombre,
     ignoradoDraft, setIgnoradoDraft, nuevoIgnorado, editarIgnorado,
     objetivoDraft, setObjetivoDraft, nuevoObjetivo, editarObjetivo,

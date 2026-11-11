@@ -13,6 +13,10 @@
  * coordinador entero, sobre los totales de los nodos que los otros filtros
  * dejaron. El consolidado FTTH lo sigue: suma solo los nodos que lo cumplen, o
  * los de los coordinadores que lo cumplen.
+ *
+ * Quien no ve todas las unidades no recibe los nodos de las demás, así que su
+ * consolidado FTTH llega ya sumado (`ftthFijo`, de `restringir_unidades`) y
+ * no sigue los filtros: es siempre el de toda la empresa en ese corte.
  */
 
 import { useMemo } from 'react';
@@ -25,7 +29,7 @@ import type { Proyeccion } from '@/shared/lib/proyeccion';
 import {
   cumpleFiltro, umbralFiltro, valoresMetrica, type FiltroMetrica,
 } from '../lib/filtroMetrica';
-import type { Meta, ResolverObjetivos } from '../lib/objetivos';
+import { nodosMedidos, type Meta, type ResolverObjetivos } from '../lib/objetivos';
 
 export interface BusinessUnitNode extends CommercialNode {
   type?: 'FTTH' | 'RF' | string;
@@ -74,6 +78,18 @@ interface UseBusinessUnitsDataParams {
   proyeccion?: Proyeccion | null;
   /** El filtro por crecimiento, churn o proyección, por nodo o por coordinador. */
   filtroMetrica: FiltroMetrica;
+  /** El consolidado FTTH ya sumado, para quien no ve todas las unidades. */
+  ftthFijo?: FtthConsolidadoNodo | null;
+}
+
+/** Un nodo con la suma de los nodos FTTH de toda la empresa en un corte. */
+export interface FtthConsolidadoNodo {
+  activos_inicio: number;
+  activos_final: number;
+  nuevos: number;
+  reactivaciones: number;
+  bajas: number;
+  total_nodos: number;
 }
 
 export function useBusinessUnitsData({
@@ -85,6 +101,7 @@ export function useBusinessUnitsData({
   objetivos,
   proyeccion = null,
   filtroMetrica,
+  ftthFijo = null,
 }: UseBusinessUnitsDataParams) {
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const umbral = umbralFiltro(filtroMetrica, proyeccion);
@@ -100,9 +117,8 @@ export function useBusinessUnitsData({
   }, [groups]);
 
   const filteredData = useMemo(() => {
-    // Unidades de Negocio no recorta los cumplimientos a 100 (ver `calcComercial`).
     const cumple = (cifras: Parameters<typeof valoresMetrica>[0], meta: Meta) =>
-      cumpleFiltro(valoresMetrica(cifras, meta, { clamp: false, proyeccion }), filtroMetrica, umbral);
+      cumpleFiltro(valoresMetrica(cifras, meta, { proyeccion }), filtroMetrica, umbral);
 
     return groups.flatMap((group) => {
       if (group.is_rf && selectedTech === 'FTTH') return [];
@@ -121,7 +137,8 @@ export function useBusinessUnitsData({
 
       if (filteredNodes.length === 0) return [];
 
-      const totals = aggregateNodes(filteredNodes);
+      // La tabla lleva todos los nodos; el resumen, solo los que tienen objetivo.
+      const totals = aggregateNodes(nodosMedidos(objetivos, period, filteredNodes));
       // El bloque RF no es un coordinador: agrupa por tecnología a través de
       // sites y coordinadores, así que se mide contra el general.
       const meta = objetivos.meta(period, filteredNodes, group.is_rf ? 'general' : 'coordinador');
@@ -142,7 +159,7 @@ export function useBusinessUnitsData({
   const dynamicFtthSummary = useMemo<FtthSummary>(() => {
     // Con el filtro por coordinador, solo cuentan los que lo cumplen.
     const coordinadores = filtraGrupos ? new Set(filteredData.map((group) => group.coordinador)) : null;
-    const ftthNodes = groups.flatMap((group) => {
+    const ftthNodes = ftthFijo ? [ftthFijo] : groups.flatMap((group) => {
       if (group.is_rf || (coordinadores && !coordinadores.has(group.coordinador))) return [];
       return group.nodes?.filter((node) => {
         const branchMatches = selectedBranch === 'ALL' || node.sucursal === selectedBranch;
@@ -153,26 +170,28 @@ export function useBusinessUnitsData({
         const valores = valoresMetrica(
           { ...node, churn: node.churn_bruto_pct },
           objetivos.meta(period, [node], 'zona_sucursal'),
-          { clamp: false, proyeccion },
+          { proyeccion },
         );
         return cumpleFiltro(valores, filtroMetrica, umbral);
       }) ?? [];
     });
 
-    const totals = aggregateNodes(ftthNodes);
+    // El consolidado tampoco suma las zonas sin objetivo. El ya sumado que
+    // recibe una cuenta restringida (`ftthFijo`) no se puede descomponer.
+    const totals = aggregateNodes(nodosMedidos(objetivos, period, ftthNodes));
     const meta = objetivos.meta(period, ftthNodes, 'general');
 
     return {
       ...totals,
       adiciones_brutas: totals.nuevos + totals.reactivaciones - totals.bajas,
-      total_nodos: ftthNodes.length,
+      total_nodos: ftthFijo ? ftthFijo.total_nodos : ftthNodes.length,
       meta,
-      ...calcComercial(totals.activos_inicio, totals.activos_final, meta.metaCrecimiento, {
+      ...calcComercial(totals.activos_inicio, totals.activos_final, meta, {
         nuevos: totals.nuevos,
         proyeccion,
       }),
     };
-  }, [groups, selectedBranch, normalizedSearch, period, objetivos, proyeccion, filteredData, filtroMetrica, umbral, filtraNodos, filtraGrupos]);
+  }, [groups, selectedBranch, normalizedSearch, period, objetivos, proyeccion, filteredData, filtroMetrica, umbral, filtraNodos, filtraGrupos, ftthFijo]);
 
   return { branchList, filteredData, dynamicFtthSummary };
 }

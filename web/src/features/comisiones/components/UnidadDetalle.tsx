@@ -2,9 +2,9 @@
 
 import { AlertTriangle, Pencil } from 'lucide-react';
 
-import { aBs, formatoBs, formatoMonto, formatoPct, totalBs } from '../lib/formato';
+import { aBs, formatoBs, formatoMonto, formatoPct, origenCumplimiento, totalBs } from '../lib/formato';
 import {
-  cortesCrecimiento, motivoRecorte, rangoTramo, siguienteTramo, tramoAsesor, ventasPagadas, ventasValidadas,
+  cortesCrecimiento, motivoRecorte, notaBono, rangoTramo, siguienteTramo, tramoAsesor, ventasPagadas, ventasValidadas,
   type GrupoSupervisor, type Nomina, type Unidad,
 } from '../lib/nomina';
 import type { CondicionesComision, PagoComision } from '../types';
@@ -37,11 +37,13 @@ export function EditarIndicador({ onClick }: { onClick: (() => void) | null }) {
 /** Lo que va bajo un nombre: por qué cobra menos y si tiene ventas en otro equipo. */
 function Notas({ p, nomina, condiciones }: { p: PagoComision; nomina: Nomina; condiciones: CondicionesComision }) {
   const motivo = motivoRecorte(p, condiciones);
+  const bono = notaBono(p);
   const fuera = nomina.fuera.get(p.persona_id);
-  if (!motivo && !fuera && !p.avisos.length) return null;
+  if (!motivo && !bono && !fuera && !p.avisos.length) return null;
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px] text-slate-500">
       {motivo && <span className={p.neto === 0 ? 'text-slate-400' : ''}>{motivo}</span>}
+      {bono && <span className="font-semibold text-amber-400">{bono}</span>}
       {fuera && <span>+{fuera.ventas} con {fuera.donde} (incluidas)</span>}
       {p.avisos.length > 0 && (
         <span className="inline-flex items-center gap-1 text-amber-400" title={p.avisos.join('\n')}>
@@ -140,7 +142,7 @@ export function Grupo({ g, nomina, ...props }: DetalleProps & { g: GrupoSupervis
           </div>
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
-              <Medidor pct={s.factor_pct} nota={s.cumplimiento_propio === null ? 'cumplimiento general' : 'cumplimiento propio'} />
+              <Medidor pct={s.factor_pct} nota={origenCumplimiento(s)} />
             </div>
             <EditarIndicador onClick={props.onEditarIndicadores} />
           </div>
@@ -234,13 +236,14 @@ export function UnidadDetalle({ unidad, nomina, ...props }: DetalleProps & { uni
 
       {unidad.id === null && (
         <p className="text-xs text-slate-400">
-          Ni unidad de negocio ni coordinación de oficina: supervisores sin coordinador de UN en Comisiones › Supervisores
-          que no cargaron ventas con ninguna oficina, y asesores sin supervisor ni Vendedor en sus ventas.
+          Supervisores sin coordinador de UN asignado en Comisiones › Supervisores, y los asesores cuyo supervisor principal
+          no tiene unidad (o no es un supervisor, o sus ventas no lo traen). No se deduce de qué oficina o site son: asígnales
+          su unidad de negocio para que salgan en ella.
         </p>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="Ventas validadas" nota={unidad.id === null ? 'sin unidad ni Vendedor' : 'las que pasaron por la unidad'}>{unidad.ventas}</Kpi>
+        <Kpi label="Ventas validadas" nota={unidad.id === null ? 'sin unidad de negocio' : 'las que pasaron por la unidad'}>{unidad.ventas}</Kpi>
         <Kpi label="Pagadas a asesores" nota={validadasAsesores > pagadasAsesores ? `${validadasAsesores - pagadasAsesores} bajo tramo` : 'todas'}>
           <span className={pagadasAsesores < validadasAsesores ? 'text-amber-300' : ''}>{pagadasAsesores}</span>
           <span className="text-sm font-bold text-slate-500"> / {validadasAsesores}</span>

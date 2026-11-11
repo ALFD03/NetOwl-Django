@@ -1,24 +1,40 @@
 /** Tipos del usuario autenticado y del catálogo de permisos. */
 
+/**
+ * Las unidades de negocio que ve una cuenta o un grupo sin el permiso de verlas
+ * todas: ids de `Coordinador` y el bloque RF (ver `services/config/unidades.py`).
+ */
+export interface UnidadesSeleccion {
+  ids: number[];
+  rf: boolean;
+}
+
 export type Permission =
   | 'can_view_subscriptions'
   | 'can_view_crm'
   | 'can_view_imports'
   | 'can_view_support'
+  | 'can_view_subs_dashboard'
+  | 'can_view_crm_dashboard'
+  | 'can_view_support_dashboard'
   | 'can_view_subs_analytics'
   | 'can_view_subs_results'
   | 'can_view_subs_lifetime'
   | 'can_view_subs_sales'
+  | 'can_view_subs_business_units'
   | 'can_view_eta'
   | 'can_view_crm_analytics'
   | 'can_view_crm_results'
   | 'can_view_support_analytics'
   | 'can_view_support_results'
+  | 'can_view_support_abiertos'
   | 'can_view_imports_subs'
   | 'can_view_imports_crm'
   | 'can_view_imports_support'
   | 'can_view_import_history'
   | 'can_view_comisiones'
+  | 'can_view_all_periods'
+  | 'can_view_all_business_units'
   | 'can_view_users'
   | 'can_view_auditoria'
   | 'can_import_data'
@@ -31,6 +47,7 @@ export type Permission =
   | 'can_manage_support_users'
   | 'can_manage_comisiones'
   | 'can_reopen_comisiones'
+  | 'can_delete_comisiones'
   | 'can_create_users'
   | 'can_edit_user_permissions'
   | 'can_change_passwords'
@@ -49,20 +66,27 @@ export interface UserProfile {
   can_view_crm: boolean;
   can_view_imports: boolean;
   can_view_support: boolean;
+  can_view_subs_dashboard: boolean;
+  can_view_crm_dashboard: boolean;
+  can_view_support_dashboard: boolean;
   can_view_subs_analytics: boolean;
   can_view_subs_results: boolean;
   can_view_subs_lifetime: boolean;
   can_view_subs_sales: boolean;
+  can_view_subs_business_units: boolean;
   can_view_eta: boolean;
   can_view_crm_analytics: boolean;
   can_view_crm_results: boolean;
   can_view_support_analytics: boolean;
   can_view_support_results: boolean;
+  can_view_support_abiertos: boolean;
   can_view_imports_subs: boolean;
   can_view_imports_crm: boolean;
   can_view_imports_support: boolean;
   can_view_import_history: boolean;
   can_view_comisiones: boolean;
+  can_view_all_periods: boolean;
+  can_view_all_business_units: boolean;
   can_view_users: boolean;
   can_view_auditoria: boolean;
   can_import_data: boolean;
@@ -75,6 +99,7 @@ export interface UserProfile {
   can_manage_support_users: boolean;
   can_manage_comisiones: boolean;
   can_reopen_comisiones: boolean;
+  can_delete_comisiones: boolean;
   can_create_users: boolean;
   can_edit_user_permissions: boolean;
   can_change_passwords: boolean;

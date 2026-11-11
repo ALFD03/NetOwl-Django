@@ -49,18 +49,70 @@ export interface PagoComision {
   bruto: number;
   /** % de cumplimiento aplicado (tope 100); nulo en quien no lo usa. */
   factor_pct: number | null;
+  /** El bono por meta del asesor, sumado al neto (falta en periodos cerrados antes de existir). */
+  bono_meta?: number;
+  /** El estado con que se le aplicó el bono; nulo si no es asesor o no se supo. */
+  estado_bono?: EstadoBono | null;
   neto: number;
-  /** El que se aplica: el propio si lo tiene, si no el general; nulo es "sin definir". */
+  /** El que se aplica: el escrito a mano si lo tiene, si no el calculado; nulo es "sin definir". */
   cumplimiento_pct: number | null;
-  /** El escrito solo para esta persona; nulo es que vale el general. */
+  /** El escrito a mano solo para esta persona; nulo es que vale el calculado. */
   cumplimiento_propio: number | null;
+  /** De dónde sale el % aplicado (`calculo._cumplimientos`). Falta en cierres anteriores a existir. */
+  cumplimiento?: OrigenCumplimiento | null;
   crecimiento_pct: number | null;
   crecimiento_calculado: number | null;
   crecimiento_fuente: 'manual' | 'unidades de negocio' | null;
   unidades: string[];
-  /** Asesor: `tramo_desde`, `monto_por_venta`, `ventas_pagadas`. Coord. de UN: `monto_por_venta_equipo`. */
+  /**
+   * Asesor: `tramo_desde`, `monto_por_venta`, `ventas_pagadas` y `bono_desde` (el tramo del bono, nulo sin
+   * bono). Coord. de UN: `monto_por_venta_equipo`.
+   */
   detalle: Record<string, number | null>;
   avisos: string[];
+}
+
+/** Un site y su % Ventas del mes; `pct` nulo si el mes no está analizado o el site no tiene meta. */
+export interface CumplimientoSite {
+  site: string;
+  pct: number | null;
+}
+
+/**
+ * El cumplimiento de un supervisor o una coordinadora de oficina, y de dónde sale.
+ *
+ * Manda el escrito a mano; si no, el calculado del % Ventas de los sites. No
+ * hay general: sin ninguno queda sin definir. `general` solo aparece en
+ * cierres hechos antes de quitarlo.
+ */
+export interface OrigenCumplimiento {
+  valor: number | null;
+  fuente: 'manual' | 'site' | 'unidad' | 'oficina' | 'general' | null;
+  calculado: number | null;
+  fuente_calculo: 'site' | 'unidad' | 'oficina' | null;
+  /** Coordinadora: su site. Supervisor: los sites de las zonas de su coordinador de UN. */
+  sites: CumplimientoSite[];
+  /** Supervisor: su coordinador de UN, si tiene. */
+  coord_un?: string;
+  /**
+   * Ya no se calcula: un supervisor sin UN no toma el site de su oficina (nada
+   * se deduce de las ventas). Solo puede venir en un cierre hecho antes.
+   */
+  oficina?: (CumplimientoSite & { coordinadora: string }) | null;
+  /** Coordinadora: sus ventas como «Medio» contra su objetivo de ventas. Solo informa. */
+  personal: { ventas: number; objetivo: number | null; pct: number | null } | null;
+}
+
+/**
+ * De dónde sale el estado del bono de un asesor: `fijado` a mano en Catálogos ›
+ * Ventas, o el de la `zona` donde tiene más clientes (`clientes`).
+ */
+export interface EstadoBono {
+  id: number;
+  nombre: string;
+  fuente: 'fijado' | 'zona';
+  zona: string;
+  clientes: number | null;
 }
 
 /** Una venta candidata del periodo, clasificada y con sus personas. */
@@ -151,8 +203,6 @@ export interface InformeComision {
    * la misma del reporte ETA. Nula si aún no se publicó o el servicio falló (`aviso`).
    */
   tasa_conatel: TasaBolivares & { mes: string; aviso: string };
-  /** El % de cumplimiento de todos los supervisores y coordinadores de oficina sin uno propio. */
-  cumplimiento_general_pct: number | null;
   resumen: {
     candidatas: number;
     validas: number;
@@ -172,13 +222,19 @@ export interface InformeComision {
     promo_por_confirmar?: number;
     promo_anterior_revisar?: number;
     manuales?: number;
+    /** Lo que suman los bonos por meta de los asesores (incluido en `total`). */
+    bonos_meta?: number;
     total: number;
   };
   pagos: PagoComision[];
   /** Quién vendió con quién en las ventas válidas (falta en periodos cerrados antes de existir). */
   equipos?: FilaEquipo[];
   /** Nombre y cargo de cada id de `equipos`, cobre o no. */
-  personas?: Record<string, { nombre: string; cargo: CargoVentas | '' }>;
+  /**
+   * Nombre y cargo de cada id de `equipos`; `coord_un_id` es la UN asignada a
+   * un supervisor (ausente en cierres anteriores a enviarla).
+   */
+  personas?: Record<string, { nombre: string; cargo: CargoVentas | ''; coord_un_id?: number | null }>;
   revision: VentaComision[];
   manuales?: VentaManual[];
   /** Lo que impide cerrar. Vacío: se puede cerrar. */
@@ -236,6 +292,8 @@ export interface ComisionesInformeProps {
   puedeGestionar: boolean;
   /** `can_reopen_comisiones`: reabrir va aparte de gestionar. */
   puedeReabrir: boolean;
+  /** `can_delete_comisiones`: borrar un informe en borrador, con su propio permiso. */
+  puedeBorrar: boolean;
   /** Las versiones archivadas de los cierres anteriores del periodo, la más reciente primero. */
   archivos: CierreArchivado[];
 }
@@ -291,12 +349,32 @@ export interface TramoUn {
   monto: number;
 }
 
+/** Un tramo del bono por meta: vale desde `desde` ventas hasta el siguiente. */
+export interface TramoBono {
+  desde: number;
+  monto: number;
+}
+
+/** La tabla de bonos por meta de un estado. */
+export interface BonoMetaEstado {
+  estado_id: number;
+  /** El nombre del catálogo al calcular: lo que conserva la copia de un cierre. */
+  estado: string;
+  tramos: TramoBono[];
+}
+
 export interface CondicionesComision {
   monto_equipo: number;
+  /** Supervisor: por venta de su equipo y por venta propia. */
   monto_directa: number;
+  /** Coordinador de oficina: sus tarifas, aparte de las del supervisor. */
+  monto_equipo_oficina: number;
+  monto_directa_oficina: number;
   monto_directa_un: number;
   tramos_asesor: TramoAsesor[];
   tramos_un: TramoUn[];
+  /** Falta en las condiciones congeladas antes de existir los bonos. */
+  bonos_meta?: BonoMetaEstado[];
   dia_promocional: number;
   dias_espera: number;
   /** Día del mes siguiente hasta el que un pago adelantado cuenta en el periodo. */
@@ -319,6 +397,8 @@ export interface ActualizacionCondiciones {
 
 export interface ComisionesCondicionesProps {
   condiciones: CondicionesComision;
+  /** Los estados del catálogo: a los que se les puede dar una tabla de bonos. */
+  estados: { id: number; nombre: string }[];
   actualizacion: ActualizacionCondiciones;
   planesPyme: PlanPyme[];
   puedeEditarPlanes: boolean;

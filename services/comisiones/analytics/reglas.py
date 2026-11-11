@@ -13,12 +13,17 @@ La politica, en resumen:
 - **Asesor**: por tramos de cuantas ventas residenciales hizo. Hasta 5, nada;
   de 6 a 19, 5$ cada una menos 5 ventas; 20, todas a 6$; de 21 a 25, a 7$;
   mas de 25, a 8$ (los montos son los de `CondicionesComision`).
-- **Supervisor y coordinador de oficina**: 2.5$ por cada venta residencial de
-  su equipo y 4$ por cada una propia, y el total por el % de cumplimiento de su
-  objetivo, con tope en 100%.
+- **Supervisor**: 2.5$ por cada venta residencial de su equipo y 4$ por cada
+  una propia, y el total por el % de cumplimiento de su objetivo, con tope en
+  100%.
+- **Coordinador de oficina**: la misma regla con sus propias tarifas: 2.5$ por
+  cada venta de su equipo y 2.5$ tambien por cada una propia.
 - **Coordinador de unidad de negocio**: por cada venta residencial de su
   equipo, el monto del tramo del crecimiento de sus unidades; 4$ por cada una
   propia. Sin objetivo.
+- **Bono por meta del asesor**: ademas de los tramos, un monto unico segun
+  cuantas ventas residenciales hizo y el estado en que vende (Aragua: de 15 a
+  19, 50$; ... Carabobo: desde 30). Un estado sin bonos no paga ninguno.
 
 Una venta propia de un supervisor no le cuenta ademas como venta de equipo:
 cobra 4$, no 6.5$. Si que cuenta como venta de equipo para quienes estan por
@@ -52,7 +57,7 @@ NADA_POR_FACTURAR = frozenset({"nada que facturar", "nada por facturar"})
 FACTURA_BORRADOR = "borrador"
 FACTURA_CANCELADA = "cancelado"
 PAGO_REVERTIDO = "revertido"
-PAGOS_VALIDOS = frozenset({"pagado", "en proceso de pago"})
+PAGOS_VALIDOS = frozenset({"pagado", "en proceso de pago", "pagado parcialmente"})
 
 # `Estado de la Suscripción` de las que aun no son un servicio: una cotizacion
 # no se vendio y una instalacion no termino. No cuentan nunca.
@@ -108,6 +113,11 @@ EN_BORRADOR = "borrador"
 CANCELADA = "cancelada"
 SIN_FACTURA = "sin_factura"
 
+# Una mensualidad cancelada a los 20 dias o mas de emitida, sin otra despues,
+# es un cliente que no pago: no cuenta. Antes de eso pudo ser un error de
+# facturacion o una exoneracion, y se revisa.
+DIAS_CANCELACION = 20
+
 MOTIVO_CAMBIO_PLAN = "Por facturar con cambio de plan: la primera mensualidad, de otro plan, está pagada"
 
 
@@ -138,13 +148,17 @@ def _revertida(factura: Factura) -> bool:
     return normalize_text(factura.estado_pago) == PAGO_REVERTIDO
 
 
-def primera_mensualidad(facturas: list[Factura]) -> Factura | None:
+def primera_mensualidad(facturas: list[Factura], hasta: date | None = None) -> Factura | None:
     """La factura que dice si se pago la primera mensualidad.
+
+    Con `hasta` (el corte del periodo) solo se miran las facturas creadas hasta
+    ese dia: lo que Odoo emitio despues no existia cuando se saco el informe y
+    no rescata una venta de este periodo.
 
     Es la primera factura con un plan, por `Creado el`, **sin contar las
     canceladas**: una cancelada no es una mensualidad, sea del mes que sea. Si
-    todas estan canceladas se devuelve la ultima, y la venta va a revision
-    (¿la campana exonero el mes?).
+    todas estan canceladas se devuelve la ultima, y `dias_hasta_cancelar`
+    decide si la venta se excluye o va a revision.
 
     Si a la elegida se le revirtio el pago y despues, **en el mismo mes**, se
     emitio otra, manda la nueva: un pago revertido suele ser uno que no llego
@@ -164,9 +178,14 @@ def primera_mensualidad(facturas: list[Factura]) -> Factura | None:
     'B'
     >>> primera_mensualidad([f("I", "2026-09-01", plan="")]) is None
     True
+    >>> primera_mensualidad([f("A", "2026-09-05", estado="Cancelado"), f("B", "2026-11-01")], hasta=date(2026, 10, 22)).numero
+    'A'
+    >>> primera_mensualidad([f("B", "2026-11-01")], hasta=date(2026, 10, 22)) is None
+    True
     """
+    limite = hasta.isoformat() if hasta else None
     mensualidades = sorted(
-        (f for f in facturas if f.plan),
+        (f for f in facturas if f.plan and not (limite and f.creado_el and f.creado_el[:10] > limite)),
         key=lambda f: (f.creado_el == "", f.creado_el, f.numero),
     )
     if not mensualidades:
@@ -183,11 +202,32 @@ def primera_mensualidad(facturas: list[Factura]) -> Factura | None:
     return elegida
 
 
+def dias_hasta_cancelar(factura: Factura | None) -> int | None:
+    """Dias entre el `Creado el` de una factura y su «Última actualización el».
+
+    En una cancelada, la ultima actualizacion es la cancelacion. `None` si
+    falta alguna de las dos fechas: entonces no se puede medir.
+
+    >>> dias_hasta_cancelar(Factura("F", "Cancelado", "", "2026-09-05 10:00:00", "P", "", "2026-09-30 08:00:00"))
+    25
+    >>> dias_hasta_cancelar(Factura("F", "Cancelado", "", "2026-09-05", "P")) is None
+    True
+    """
+    if factura is None or not factura.creado_el or not factura.actualizado_el:
+        return None
+    try:
+        creada = date.fromisoformat(factura.creado_el[:10])
+        actualizada = date.fromisoformat(factura.actualizado_el[:10])
+    except ValueError:
+        return None
+    return (actualizada - creada).days
+
+
 def situacion(factura: Factura | None) -> str:
     """`PAGADA`, `IMPAGA`, `EN_BORRADOR`, `CANCELADA` o `SIN_FACTURA`.
 
-    Solo cuenta como pagada una factura registrada con el pago «Pagado» o «En
-    proceso de pago»: «Pagado parcialmente», «Revertido» y «Sin pagar» no.
+    Solo cuenta como pagada una factura registrada con el pago «Pagado», «En
+    proceso de pago» o «Pagado parcialmente»: «Revertido» y «Sin pagar» no.
     """
     if factura is None:
         return SIN_FACTURA
@@ -207,6 +247,7 @@ def clasificar(
     decision: str | None = None,
     estado_suscripcion: str = "",
     cancelada_sin_mes: bool = False,
+    corte: date | None = None,
 ) -> tuple[str, str]:
     """`(clasificacion, motivo)` de una venta del periodo.
 
@@ -221,27 +262,40 @@ def clasificar(
     - Una **decision** manual manda sobre todo lo demas hasta que se deshace.
     - Una suscripcion que **paso a plan gratuito** no paga; si aun asi tiene la
       mensualidad pagada, se revisa.
-    - **Mensualidad pagada**: valida, este como este la facturacion de la
-      suscripcion: la factura ya se pago. Si la suscripcion dice «Por
+    - Con `corte`, una mensualidad **pagada despues del corte** es como si no
+      se hubiera pagado: lo que interesa es que pagara en la ventana del periodo.
+    - **Mensualidad pagada** (tambien en parte): valida, este como este la
+      facturacion de la suscripcion: la factura ya se pago. Si la suscripcion dice «Por
       facturar» y la factura es de otro plan, se apunta como cambio de plan
       (Odoo factura el nuevo y deja la venta por facturar).
-    - **Sin pagar** (o pagada en parte, o revertida) o **en borrador**: no pagada.
-    - **Todas sus mensualidades canceladas**, o **ninguna**: se revisa (¿la
-      campana exonero el mes?), salvo «Nada que facturar».
+    - **Sin pagar** (o revertida) o **en borrador**: no pagada.
+    - **Todas sus mensualidades canceladas**: si la ultima se cancelo a los
+      `DIAS_CANCELACION` dias o mas de emitida, excluida (el cliente no pago);
+      antes de eso, o si no se puede medir, se revisa. Salvo «Nada que facturar».
+    - **Ninguna mensualidad**, con la suscripcion «Facturado por completo» o
+      «Por facturar»: no pagada. Sin factura no se paga.
 
-    >>> f = lambda pago="Pagado", estado="Registrado", plan="Plan A": Factura("F1", estado, pago, "2026-09-05", plan)
+    >>> f = lambda pago="Pagado", estado="Registrado", plan="Plan A", act="": Factura("F1", estado, pago, "2026-09-05", plan, "", act)
     >>> clasificar("Facturado por completo", f())[0]
     'valida'
     >>> clasificar("Facturado por completo", f("Pagado parcialmente"))[0]
+    'valida'
+    >>> clasificar("Facturado por completo", f("Sin pagar"))[0]
     'no_pagada'
+    >>> clasificar("Facturado por completo", f(estado="Cancelado", act="2026-09-25"))[0]
+    'excluida'
+    >>> clasificar("Facturado por completo", f(estado="Cancelado", act="2026-09-24"))[0]
+    'revision'
     >>> clasificar("Facturado por completo", f(estado="Cancelado"))[0]
     'revision'
+    >>> clasificar("Facturado por completo", None)[0]
+    'no_pagada'
     >>> clasificar("Por facturar", f(), "Plan A")[0]
     'valida'
     >>> clasificar("Por facturar", f(), "Plan B")[0]
     'valida'
     >>> clasificar("Por facturar", None)[0]
-    'revision'
+    'no_pagada'
     >>> clasificar("Por facturar", f(estado="Cancelado"), gratuita=True)[0]
     'excluida'
     >>> clasificar("Facturado por completo", f("Sin pagar"), decision="contar")[0]
@@ -252,6 +306,11 @@ def clasificar(
     'excluida'
     >>> clasificar("Facturado por completo", f(), cancelada_sin_mes=True)[0]
     'excluida'
+    >>> g = lambda pago: Factura("F1", "Registrado", "Pagado", "2026-09-05", "Plan A", pago)
+    >>> clasificar("Facturado por completo", g("2026-10-22"), corte=date(2026, 10, 22))[0]
+    'valida'
+    >>> clasificar("Facturado por completo", g("2026-10-23"), corte=date(2026, 10, 22))
+    ('no_pagada', 'Primera mensualidad pagada el 23/10/2026, después del corte del 22/10/2026')
     """
     if normalize_text(estado_suscripcion) in ESTADOS_SIN_SERVICIO:
         return EXCLUIDA, f"En «{estado_suscripcion}»: todavía no es un servicio"
@@ -264,6 +323,9 @@ def clasificar(
 
     pago = situacion(factura)
     estado = normalize_text(estado_factura)
+    pagada_tarde = pago == PAGADA and corte is not None and not pagada_hasta(factura, corte)
+    if pagada_tarde:
+        pago = IMPAGA
 
     if gratuita:
         if pago == PAGADA:
@@ -275,6 +337,10 @@ def clasificar(
         if estado == POR_FACTURAR and cambio_plan:
             return VALIDA, MOTIVO_CAMBIO_PLAN
         return VALIDA, "Primera mensualidad pagada"
+    if pagada_tarde:
+        dia = fecha_del_pago(factura)[0]
+        cuando = f" el {date.fromisoformat(dia).strftime('%d/%m/%Y')}" if dia else ""
+        return NO_PAGADA, f"Primera mensualidad pagada{cuando}, después del corte del {corte.strftime('%d/%m/%Y')}"
     if pago == IMPAGA:
         return NO_PAGADA, f"Primera mensualidad «{factura.estado_pago or 'sin estado de pago'}»"
     if pago == EN_BORRADOR:
@@ -283,11 +349,14 @@ def clasificar(
     if estado in NADA_POR_FACTURAR:
         return EXCLUIDA, "Nada que facturar"
     if pago == CANCELADA:
-        return REVISION, "Todas sus facturas de mensualidad están canceladas: ¿exoneración?"
-    if estado == FACTURADO:
-        return REVISION, "Facturado por completo, pero sin factura de mensualidad"
-    if estado == POR_FACTURAR:
-        return REVISION, "Por facturar y sin factura de mensualidad: ¿mes exonerado?"
+        dias = dias_hasta_cancelar(factura)
+        if dias is None:
+            return REVISION, "Todas sus mensualidades están canceladas y no se sabe cuándo se canceló la última"
+        if dias >= DIAS_CANCELACION:
+            return EXCLUIDA, f"Su mensualidad se canceló a los {dias} días de emitida y no tiene otra"
+        return REVISION, f"Su mensualidad se canceló a los {dias} días de emitida (menos de {DIAS_CANCELACION}) y no tiene otra"
+    if estado in (FACTURADO, POR_FACTURAR):
+        return NO_PAGADA, f"«{estado_factura}» sin factura de mensualidad: sin factura no se paga"
     return EXCLUIDA, "Sin estado de factura ni factura de mensualidad"
 
 
@@ -389,6 +458,77 @@ def monto_un(crecimiento: float, tramos: list[dict[str, float | None]]) -> float
     return monto
 
 
+def validar_bonos_meta(bonos: Any, estados: dict[int, str]) -> list[dict[str, Any]]:
+    """Los bonos por meta, comprobados: `[{"estado_id", "estado", "tramos"}]`.
+
+    `estados` es el catalogo (`id -> nombre`): un estado que no esta en el no
+    se acepta, ni dos entradas del mismo. Cada tramo vale desde `desde` ventas
+    (al menos 1) hasta el siguiente, con un `monto` no negativo; no puede haber
+    dos con el mismo inicio. Una entrada sin tramos no paga nada, y se acepta.
+    Se devuelven ordenados por estado y los tramos por su inicio.
+    """
+    if bonos in (None, ""):
+        return []
+    if not isinstance(bonos, list):
+        raise ValueError("Los bonos por meta tienen que ser una lista por estado.")
+    limpios = []
+    vistos: set[int] = set()
+    for bono in bonos:
+        try:
+            estado_id = int(bono["estado_id"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Cada bono por meta necesita el estado al que se aplica.") from None
+        nombre = estados.get(estado_id)
+        if nombre is None:
+            raise ValueError("Un bono por meta es de un estado que no está en el catálogo.")
+        if estado_id in vistos:
+            raise ValueError(f"{nombre} tiene dos tablas de bonos por meta.")
+        vistos.add(estado_id)
+        tramos = bono.get("tramos") or []
+        if not isinstance(tramos, list):
+            raise ValueError(f"Los tramos del bono de {nombre} tienen que ser una lista.")
+        filas = []
+        for tramo in tramos:
+            try:
+                desde = int(tramo["desde"])
+                monto = float(tramo["monto"])
+            except (KeyError, TypeError, ValueError):
+                raise ValueError(f"Cada tramo del bono de {nombre} necesita «desde» y «monto» numéricos.") from None
+            if desde < 1:
+                raise ValueError(f"Los tramos del bono de {nombre} empiezan en 1 venta o más.")
+            if monto < 0:
+                raise ValueError(f"Los montos del bono de {nombre} no pueden ser negativos.")
+            filas.append({"desde": desde, "monto": monto})
+        filas.sort(key=lambda t: t["desde"])
+        if len({t["desde"] for t in filas}) != len(filas):
+            raise ValueError(f"Dos tramos del bono de {nombre} empiezan en la misma cantidad de ventas.")
+        limpios.append({"estado_id": estado_id, "estado": nombre, "tramos": filas})
+    limpios.sort(key=lambda b: b["estado"])
+    return limpios
+
+
+def bono_meta(ventas: int, tramos: list[dict[str, float]]) -> tuple[dict[str, float] | None, float]:
+    """`(tramo, monto)` del bono por meta de un asesor con `ventas` residenciales.
+
+    El tramo es el ultimo que empieza en o antes de `ventas`; por debajo del
+    primero no hay bono (`None`, 0). La politica dice «mas de 50» despues de
+    «40 a 49»: aqui 50 ya cobra el ultimo, porque el tramo empieza en el.
+
+    >>> ARAGUA = [{"desde": 15, "monto": 50}, {"desde": 20, "monto": 80}, {"desde": 30, "monto": 120},
+    ...           {"desde": 40, "monto": 200}, {"desde": 50, "monto": 250}]
+    >>> [bono_meta(n, ARAGUA)[1] for n in (14, 15, 19, 20, 29, 30, 39, 40, 49, 50, 80)]
+    [0.0, 50.0, 50.0, 80.0, 80.0, 120.0, 120.0, 200.0, 200.0, 250.0, 250.0]
+    >>> CARABOBO = [{"desde": 30, "monto": 120}, {"desde": 40, "monto": 200}, {"desde": 50, "monto": 250}]
+    >>> [bono_meta(n, CARABOBO)[1] for n in (29, 30, 45, 51)]
+    [0.0, 120.0, 200.0, 250.0]
+    """
+    elegido = None
+    for tramo in sorted(tramos, key=lambda t: t["desde"]):
+        if tramo["desde"] <= ventas:
+            elegido = tramo
+    return elegido, round(float(elegido["monto"]), 2) if elegido else 0.0
+
+
 # --- Pagos -------------------------------------------------------------------------
 
 @dataclass
@@ -427,6 +567,8 @@ class Pago:
     # oficina): propias + equipo. La PYME queda fuera, es del vendedor directo.
     bruto: float = 0.0
     factor_pct: float | None = None
+    # El bono por meta del asesor: aparte de los tramos y sumado al neto.
+    bono_meta: float = 0.0
     neto: float = 0.0
     detalle: dict[str, Any] = field(default_factory=dict)
     avisos: list[str] = field(default_factory=list)
@@ -438,6 +580,7 @@ def calcular_pagos(
     condiciones: dict[str, Any],
     cumplimientos: dict[int, float | None],
     crecimientos: dict[int, float | None],
+    estados: dict[int, int | None] | None = None,
 ) -> dict[int, Pago]:
     """Lo que cobra cada persona por las ventas validas del periodo.
 
@@ -448,6 +591,8 @@ def calcular_pagos(
     - `crecimientos`: % de crecimiento de las unidades de cada coordinador de
       UN; nulo es "desconocido", y entonces sus ventas de equipo no se pagan
       hasta que se conozca.
+    - `estados`: el estado de cada asesor, para su bono por meta
+      (`condiciones["bonos_meta"]`); sin estado no hay bono.
 
     **Cada persona cobra una venta una sola vez, con la regla de su cargo**,
     ocupe las columnas que ocupe. Un coordinador de oficina o de UN puede ser
@@ -456,6 +601,7 @@ def calcular_pagos(
     los demas, una venta de equipo cada uno.
 
     >>> cond = {"monto_equipo": 2.5, "monto_directa": 4, "monto_directa_un": 4,
+    ...         "monto_equipo_oficina": 2.5, "monto_directa_oficina": 2.5,
     ...         "tramos_asesor": validar_tramos_asesor([{"desde": 0, "monto": 5, "descontar": 0}]),
     ...         "tramos_un": validar_tramos_un([{"desde_pct": None, "monto": 2}])}
     >>> cargos = {1: "asesor", 7: "coord_un", 9: "coord_oficina"}
@@ -470,7 +616,23 @@ def calcular_pagos(
 
     >>> p = calcular_pagos([Venta("B", False, 0, None, 9, None, 9, None)], cargos, cond, {9: 100}, {})
     >>> p[9].ventas_propias, p[9].ventas_equipo, p[9].neto
-    (1, 0, 4.0)
+    (1, 0, 2.5)
+
+    El supervisor cobra la propia con su tarifa, no con la de la oficina:
+
+    >>> cargos[5] = "supervisor"
+    >>> calcular_pagos([Venta("C", False, 0, None, 5, 5, 9, None)], cargos, cond, {5: 100, 9: 100}, {})[5].neto
+    4.0
+
+    El bono por meta se suma al tramo del asesor, segun su estado:
+
+    >>> cond["bonos_meta"] = [{"estado_id": 1, "tramos": [{"desde": 2, "monto": 50}]}]
+    >>> dos = [Venta(o, False, 0, None, 1, None, None, None) for o in "XY"]
+    >>> p = calcular_pagos(dos, cargos, cond, {}, {}, {1: 1})
+    >>> p[1].monto_propias, p[1].bono_meta, p[1].neto
+    (10.0, 50.0, 60.0)
+    >>> calcular_pagos(dos, cargos, cond, {}, {}, {1: 2})[1].bono_meta
+    0.0
     """
     pagos: dict[int, Pago] = {}
 
@@ -497,9 +659,19 @@ def calcular_pagos(
         for superior in superiores:
             pago(superior).ventas_equipo += 1
 
-    monto_equipo = float(condiciones["monto_equipo"])
-    monto_directa = float(condiciones["monto_directa"])
     monto_directa_un = float(condiciones["monto_directa_un"])
+    # Supervisor y oficina cobran con la misma regla y tarifas propias. Unas
+    # condiciones congeladas antes de separarlas solo traen las del supervisor,
+    # que entonces valian para los dos.
+    tarifas = {
+        "supervisor": (float(condiciones["monto_equipo"]), float(condiciones["monto_directa"])),
+        "coord_oficina": (
+            float(condiciones.get("monto_equipo_oficina", condiciones["monto_equipo"])),
+            float(condiciones.get("monto_directa_oficina", condiciones["monto_directa"])),
+        ),
+    }
+    bonos = {b["estado_id"]: b["tramos"] for b in condiciones.get("bonos_meta") or []}
+    estados = estados or {}
 
     for p in pagos.values():
         p.monto_pyme = round(p.monto_pyme, 2)
@@ -511,9 +683,16 @@ def calcular_pagos(
             p.monto_propias = monto
             p.bruto = monto
             p.detalle = {"tramo_desde": tramo["desde"], "monto_por_venta": tramo["monto"], "ventas_pagadas": pagadas}
+            estado = estados.get(p.persona_id)
+            # Solo se avisa si con algun estado le tocaria bono.
+            if estado is None and any(bono_meta(p.ventas_propias, t)[1] for t in bonos.values()):
+                p.avisos.append("Sin estado conocido: no se le aplica el bono por meta")
+            tramo_bono, p.bono_meta = bono_meta(p.ventas_propias, bonos.get(estado) or [])
+            p.detalle["bono_desde"] = tramo_bono["desde"] if tramo_bono else None
             if p.ventas_equipo:
                 p.avisos.append("Figura como superior de otras ventas, pero un asesor no cobra por equipo")
-        elif p.cargo in ("supervisor", "coord_oficina"):
+        elif p.cargo in tarifas:
+            monto_equipo, monto_directa = tarifas[p.cargo]
             p.monto_propias = round(p.ventas_propias * monto_directa, 2)
             p.monto_equipo = round(p.ventas_equipo * monto_equipo, 2)
             p.bruto = round(p.monto_propias + p.monto_equipo, 2)
@@ -539,7 +718,7 @@ def calcular_pagos(
             p.avisos.append("Sin cargo conocido: no se le paga")
 
         factor = 1.0 if p.factor_pct is None else p.factor_pct / 100
-        p.neto = round(p.bruto * factor + p.monto_pyme, 2)
+        p.neto = round(p.bruto * factor + p.monto_pyme + p.bono_meta, 2)
 
     return pagos
 

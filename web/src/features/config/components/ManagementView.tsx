@@ -16,15 +16,20 @@ import { usePermissions } from '@/shared/hooks/usePermissions';
 import { UsersTable } from '@/features/config/components/management/UsersTable';
 import { GroupsGrid } from '@/features/config/components/management/GroupsGrid';
 import { PermissionEditor } from '@/features/config/components/management/PermissionEditor';
+import { UnidadesEditor } from '@/features/config/components/management/UnidadesEditor';
 import { CampoSelect, PieDeModal } from '@/features/config/components/management/FormControls';
 
-import type {
-  ConfigManagementProps, EditableGroup, EditableUser, NewUserForm, PasswordForm, UserData,
+import {
+  SIN_UNIDADES,
+  type ConfigManagementProps, type EditableGroup, type EditableUser, type NewUserForm, type PasswordForm,
+  type UserData,
 } from '@/features/config/types';
 
 const TODOS_LOS_PERMISOS = PERMISSION_GROUPS.flatMap((group) => group.perms.map((permission) => permission.key));
 
-export function ManagementView({ users = [], groups = [], roles = [], concedibles = {} }: ConfigManagementProps) {
+export function ManagementView({
+  users = [], groups = [], roles = [], concedibles = {}, unidadesNegocio = [], unidadesConcedibles = null,
+}: ConfigManagementProps) {
   const { can } = usePermissions();
   const puedeCrear = can(PERMISSIONS.CREATE_USERS);
   const puedeEditar = can(PERMISSIONS.EDIT_USER_PERMISSIONS);
@@ -38,6 +43,15 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
    */
   const bloqueadosPara = (previa: Record<string, boolean>) =>
     new Set(TODOS_LOS_PERMISOS.filter((clave) => !concedibles[clave] && !previa[clave]));
+
+  /**
+   * Si la cuenta ve todas las unidades: el interruptor es de la matriz, así
+   * que con grupo lo dice el grupo (la lista sigue siendo del usuario).
+   */
+  const todasLasUnidades = (groupId: number | string | null, permisos: Record<string, boolean>) => {
+    const matriz = groupId ? groups.find((group) => group.id === Number(groupId))?.permissions : permisos;
+    return Boolean(matriz?.[PERMISSIONS.VIEW_ALL_BUSINESS_UNITS]);
+  };
 
   const [activeTab, setActiveTab] = useState<'users' | 'groups'>('users');
   const [search, setSearch] = useState('');
@@ -73,7 +87,8 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
         user_id: userToEdit.id,
         role: userToEdit.role,
         group_id: userToEdit.group_id ? Number(userToEdit.group_id) : null,
-        permissions: userToEdit.permissions
+        permissions: userToEdit.permissions,
+        unidades: userToEdit.unidades,
       });
       setUserToEdit(null);
       router.reload();
@@ -108,7 +123,7 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
         group_id: groupToEdit.id || null,
         name: groupToEdit.name,
         description: groupToEdit.description,
-        permissions: groupToEdit.permissions
+        permissions: groupToEdit.permissions,
       });
       setGroupToEdit(null);
       router.reload();
@@ -153,7 +168,7 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
   const nuevoGrupo = () => setGroupToEdit({
     name: '',
     description: '',
-    permissions: { ...DEFAULT_GROUP_PERMISSIONS }
+    permissions: { ...DEFAULT_GROUP_PERMISSIONS },
   });
 
   return (
@@ -197,7 +212,8 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
                   password: '',
                   role: 'viewer',
                   group_id: '',
-                  permissions: { ...DEFAULT_USER_PERMISSIONS }
+                  permissions: { ...DEFAULT_USER_PERMISSIONS },
+                  unidades: SIN_UNIDADES,
                 })}
               >
                 Nuevo usuario
@@ -215,7 +231,7 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
         <UsersTable
           users={filteredUsers}
           groups={groups}
-          onEdit={puedeEditar ? (user) => setUserToEdit({ ...user, previa: { ...user.permissions } }) : null}
+          onEdit={puedeEditar ? (user) => setUserToEdit({ ...user, previa: { ...user.permissions }, previaUnidades: user.unidades }) : null}
           onChangePassword={puedeCambiarClave
             ? (user) => setUserToChangePass({ user_id: user.id, username: user.username, password: '' })
             : null}
@@ -308,6 +324,16 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
               />
             )}
 
+            {/* Las unidades son del usuario, no del grupo: se eligen siempre aquí. */}
+            <UnidadesEditor
+              unidades={userToCreate.unidades}
+              onChange={(unidades) => setUserToCreate({ ...userToCreate, unidades })}
+              catalogo={unidadesNegocio}
+              todas={todasLasUnidades(userToCreate.group_id, userToCreate.permissions)}
+              concedibles={unidadesConcedibles}
+              previa={SIN_UNIDADES}
+            />
+
             <PieDeModal
               onCancel={() => setUserToCreate(null)}
               nota="La contraseña se valida contra la política del servidor."
@@ -379,10 +405,19 @@ export function ManagementView({ users = [], groups = [], roles = [], concedible
               disabled={Boolean(userToEdit.group_id)}
               bloqueados={bloqueadosPara(userToEdit.previa ?? {})}
             />
+            {/* Las unidades son del usuario, no del grupo: se editan aunque tenga uno. */}
+            <UnidadesEditor
+              unidades={userToEdit.unidades}
+              onChange={(unidades) => setUserToEdit({ ...userToEdit, unidades })}
+              catalogo={unidadesNegocio}
+              todas={todasLasUnidades(userToEdit.group_id, userToEdit.permissions)}
+              concedibles={unidadesConcedibles}
+              previa={userToEdit.previaUnidades ?? SIN_UNIDADES}
+            />
 
             <PieDeModal
               onCancel={() => setUserToEdit(null)}
-              nota={userToEdit.group_id ? 'Solo se guardarán el rol y el grupo.' : 'Se guarda la matriz completa tal y como se ve.'}
+              nota={userToEdit.group_id ? 'Se guardarán el rol, el grupo y las unidades de negocio.' : 'Se guarda la matriz completa tal y como se ve.'}
             >
               <Button type="submit" isLoading={saving} icon={<ShieldCheck className="h-4 w-4" />} size="sm">
                 {saving ? 'Guardando...' : 'Guardar Cambios'}

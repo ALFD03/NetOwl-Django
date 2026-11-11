@@ -61,12 +61,13 @@ Respuesta uniforme: `{"status": "success"|"error", "message": "..."}`.
 
 | Ruta | Componente | Permiso |
 |---|---|---|
-| `/subscriptions/`, `/subscriptions/dashboard/` | `Subscriptions/Dashboard` | `can_view_subscriptions` |
+| `/subscriptions/` | Redirige a la primera página visible del módulo | `can_view_subscriptions` |
+| `/subscriptions/dashboard/` | `Subscriptions/Dashboard` | `can_view_subscriptions` **y** `can_view_subs_dashboard` |
 | `/subscriptions/analytics/` | `Subscriptions/Analytics` | `can_view_subs_analytics` |
 | `/subscriptions/results/`, `/results/<periodo>/` | `Subscriptions/Results` | `can_view_subs_results` |
 | `/subscriptions/lifetime/?period=YYYY-MM` | `Subscriptions/Lifetime` | `can_view_subs_lifetime` |
 | `/subscriptions/sales-report/` | `Subscriptions/SalesReport` | `can_view_subs_sales` |
-| `/subscriptions/business-units/` | `Subscriptions/BusinessUnits` | `can_view_subs_sales` |
+| `/subscriptions/business-units/` | `Subscriptions/BusinessUnits` | `can_view_subs_business_units`; sin `can_view_all_business_units`, solo las unidades asignadas (+ RF) y el consolidado FTTH |
 | `/subscriptions/eta-report/` | `Subscriptions/EtaReport` | `can_view_eta` |
 | `/subscriptions/eta-report/config/` | `Subscriptions/EtaManagement` | `can_manage_eta` |
 | `/subscriptions/config/` | — redirige a `/catalogos/` (con `?nuevo_plan=`, a Productos) | — |
@@ -79,15 +80,15 @@ Parámetros de query: `?period=YYYY-MM` (o la etiqueta completa en `results`),
 
 | Método | Ruta | Permiso | Devuelve |
 |---|---|---|---|
-| GET | `api/dashboard-data/` | `can_view_subscriptions` | `{periodos: [...]}` |
+| GET | `api/dashboard-data/` | `can_view_subscriptions` **y** `can_view_subs_dashboard` | `{periodos: [...]}` |
 | GET | `api/analytics-data/?periods=` | `can_view_subs_analytics` | `{periodos, dimensiones}` |
 | GET | `api/periods/` | `can_view_subscriptions` | `{periods: [...]}` |
 | GET | `api/results/` | `can_view_subs_results` | `{periods: [...]}` (cierres completos) |
 | GET | `api/results/<periodo>/` | `can_view_subs_results` | `{periodo, summary, dimensions}` |
 | GET | `api/lifetime/detalle/?period=YYYY-MM` | `can_view_subs_lifetime` | `{period, bajas: [...]}`: una fila por baja del mes con instalación, fecha de baja y días desde la instalación. Vacío si el mes no está calculado |
 | GET | `api/sales-report/?period=&dia=` | `can_view_subs_sales` | Site → Tecnología → Nodos |
-| GET | `api/business-units/?period=&dia=` | `can_view_subs_sales` | Coordinador → Nodos + resumen FTTH + bloque RF |
-| GET | `api/bajas/detalle/?period=&nodo=&nodo=` | `can_view_subs_results` **o** `can_view_subs_sales` | `{status, period, periods, total, bajas: [...]}`. `nodo` repetido (`"Zona - Sucursal"`, como la dimensión) acota a esos nodos (máx. 300); sin él, el periodo entero. Filtra por el par, no por la zona sola, que puede estar repartida entre varias sucursales. No admite `dia`: el detalle nominal solo existe por cierre mensual |
+| GET | `api/business-units/?period=&dia=` | `can_view_subs_business_units` | Coordinador → Nodos + resumen FTTH + bloque RF, recortado a las unidades de la cuenta |
+| GET | `api/bajas/detalle/?period=&nodo=&nodo=` | `can_view_subs_results`, `can_view_subs_sales` **o** `can_view_subs_business_units` | `{status, period, periods, total, bajas: [...]}`. `nodo` repetido (`"Zona - Sucursal"`, como la dimensión) acota a esos nodos (máx. 300); sin él, el periodo entero. Filtra por el par, no por la zona sola, que puede estar repartida entre varias sucursales. No admite `dia`: el detalle nominal solo existe por cierre mensual |
 
 ### Escritura
 
@@ -134,13 +135,13 @@ es de esta app.
 | POST | `api/periodo/guardar/` | `can_manage_comisiones` | 30/m | `{periodo, inicio_promo, inicio?, corte_adelantos?}`. `inicio` solo si el mes anterior no tiene periodo; `corte_adelantos`, un día del mes siguiente (vacío: el habitual). **409** si el periodo o el siguiente están cerrados |
 | POST | `api/periodo/cerrar/` | `can_manage_comisiones` | 10/m | `{periodo}`. **409** con lo que falta si queda algo pendiente |
 | POST | `api/periodo/reabrir/` | `can_reopen_comisiones` | 10/m | `{periodo, motivo, confirmacion}`: motivo ≥ 10 caracteres y `confirmacion` = el periodo. Archiva el cierre antes de borrarlo. **409** si el siguiente está cerrado o falta el motivo |
+| POST | `api/periodo/borrar/` | `can_delete_comisiones` | 10/m | `{periodo, confirmacion}`: `confirmacion` = el periodo. Borra un borrador con sus revisiones, ventas a mano e indicadores. **409** si está cerrado o tiene cierres archivados |
 | GET | `api/archivo/<id>/` | `can_view_comisiones` | — | La copia completa de un cierre archivado |
 | POST | `api/revision/guardar/` | `can_manage_comisiones` | 60/m | `{periodo, orden | ordenes[], decision: contar|no_contar|ya_pagada|normal|'', nota?}`. Vacía deshace. `ya_pagada`/`normal` solo si el mes anterior no tiene periodo (**400** si lo tiene). Hasta 5 000 órdenes por petición |
 | POST | `api/manual/agregar/` | `can_manage_comisiones` | 30/m | `{periodo, ordenes[], nota}`, nota obligatoria. Todo o nada: **400** si alguna orden no está en suscripciones, ya estaba agregada o ya se pagó en otro periodo cerrado. Hasta 200 |
 | POST | `api/manual/quitar/` | `can_manage_comisiones` | 30/m | `{periodo, orden}` |
 | POST | `api/indicador/guardar/` | `can_manage_comisiones` | 60/m | `{periodo, persona_id, cumplimiento_pct? , crecimiento_pct?}`. Vacío borra el valor (el cumplimiento vuelve al general) |
 | GET | `api/tasa-actual/` | `can_view_comisiones` | 30/m | La tasa oficial del BCV de hoy (`ve.dolarapi.com`), sin guardarla: referencia para ver el pago en bolívares. 502 si el servicio falla |
-| POST | `api/cumplimiento-general/` | `can_manage_comisiones` | 60/m | `{periodo, cumplimiento_pct}`: el de todos los supervisores y coord. de oficina sin uno propio. Vacío lo borra |
 | POST | `api/supervisores/unidad/` | `can_manage_comisiones` | 60/m | `{supervisor_ids: [...], coord_un_id}`: el coordinador de UN de uno o varios supervisores; vacío se lo quita. Todo o nada: **400** si alguno no es supervisor o el coordinador no es de UN |
 | POST | `api/condiciones/guardar/` | `can_manage_comisiones` | 30/m | Las condiciones enteras, `dia_corte` incluido. **400** si los tramos no son coherentes |
 
@@ -150,11 +151,12 @@ es de esta app.
 
 | Método | Ruta | Permiso | Devuelve |
 |---|---|---|---|
-| GET | `/crm/`, `/crm/dashboard/` | `can_view_crm` | Página `CRM/Dashboard` |
+| GET | `/crm/` | `can_view_crm` | Redirige a la primera página visible del módulo |
+| GET | `/crm/dashboard/` | `can_view_crm` **y** `can_view_crm_dashboard` | Página `CRM/Dashboard` |
 | GET | `/crm/analytics/?period=&dia=` | `can_view_crm_analytics` | Página `CRM/Analytics`. `dia` (1-31) elige el corte acumulado del mes, leído de `crm_day_metrics`; sin él, el último calculado |
 | GET | `/crm/results/?periods=` | `can_view_crm_results` | Página `CRM/Results` |
 | GET | `api/periods/` | `can_view_crm` | `{periods}` |
-| GET | `api/global-metrics/?period=` | `can_view_crm` | Promedio global + tiempos + efectividad + serie |
+| GET | `api/global-metrics/?period=` | `can_view_crm` **y** `can_view_crm_dashboard` | Promedio global + tiempos + efectividad + serie |
 | GET | `api/cierre-historico/?periods=` | `can_view_crm_results` | `{historico}` |
 | GET | `api/dimension-metrics/?period=&dimension=` | `can_view_crm_analytics` **o** `can_view_crm_results` | `{dimensiones}` |
 | GET | `api/day-metrics/?period=&dia=` | `can_view_crm_analytics` | `{dia, global, dimensiones}` — el corte de un día de `crm_day_metrics`. Lo pide y cachea la barra de días; 404 si ese día no está calculado |
@@ -165,16 +167,20 @@ es de esta app.
 
 | Método | Ruta | Permiso | Devuelve |
 |---|---|---|---|
-| GET | `/support/`, `/support/dashboard/` | `can_view_support` | Página `Support/Dashboard` |
-| GET | `/support/analytics/?period=&dia=` | `can_view_support_analytics` | Página `Support/Analytics`. `dia` (1-31) elige el corte acumulado del mes, leído de `support_day_metrics`; sin él, el último calculado |
-| GET | `/support/results/?periods=` | `can_view_support_results` | Página `Support/Results` |
+| GET | `/support/` | `can_view_support` | Redirige a la primera página visible del módulo |
+| GET | `/support/dashboard/` | `can_view_support` **y** `can_view_support_dashboard` | Página `Support/Dashboard`. Con `can_view_support_abiertos` trae además `abiertos` (los tickets abiertos ahora, hora de Caracas); sin el permiso, `null` |
+| GET | `/support/analytics/?period=&dia=` | `can_view_support_analytics` | Página `Support/Analytics`. `dia` (1-31) elige el corte acumulado del mes, leído de `support_day_metrics`; sin él, el último calculado. El escalamiento va dentro de las métricas de cada grupo |
+| GET | `/support/results/?period=` | `can_view_support_results` | Página `Support/Results`: `historico` (todos los cierres) y el detalle del mes `period` (`analyticsData`, `periods`, `selectedPeriod`; recortado por `can_view_all_periods`) |
+| GET | `/support/etapas/?nueva_etapa=` | `can_manage_support_users` | Página `Support/Etapas`: el catálogo de etapas y las que aparecen en los logs sin clasificar. `nueva_etapa` abre el alta con ese nombre |
+| POST | `api/etapas/guardar/` | `can_manage_support_users` | Alta o edición de una etapa (`id`, `nombre`, `equipo`, `tipo`). **400** si es una etapa de cierre o el equipo/tipo no existe; **409** si el nombre ya existe. `60/m` |
+| POST | `api/etapas/eliminar/` | `can_manage_support_users` | Borrado de una etapa. `60/m` |
 | GET | `/support/users/?nuevo_usuario=` | `can_manage_support_users` | Página `Support/Users`: directorio de usuarios, departamentos y los nombres de los tickets que el directorio no reconoce. `nuevo_usuario` abre el alta con ese nombre ya escrito |
 | GET | `api/periods/` | `can_view_support` | `{periods}` |
 | GET | `api/cierre-historico/?periods=` | `can_view_support` | `{historico}` aplanado |
-| GET | `api/global-metrics/` | `can_view_support` | Promedio de todos los periodos |
+| GET | `api/global-metrics/` | `can_view_support` **y** `can_view_support_dashboard` | Promedio de todos los periodos |
 | GET | `api/dimension-metrics/?period=` | `can_view_support_analytics` | `{dimensiones}`. **400** sin `period` |
 | GET | `api/day-metrics/?period=&dia=` | `can_view_support_analytics` | `{dia, global, grupos, incidencia_zonas}` — el corte de un día de `support_day_metrics`. Lo pide y cachea la barra de días; 404 si ese día no está calculado |
-| GET | `api/breakdown/?period=&dimension=&valor=&grupo=` | `can_view_support_analytics` | Drill-down calculado al vuelo. **400** si falta alguno de los tres primeros |
+| GET | `api/breakdown/?period=&dimension=&valor=&grupo=` | `can_view_support_analytics` **o** `can_view_support_results` | Drill-down calculado al vuelo. **400** si falta alguno de los tres primeros |
 | GET | `api/tickets/?limit=&grupo=&period=` | `can_view_support_results` | Listado crudo; `limit` con techo de 5 000 |
 | POST | `api/usuarios/guardar/` | `can_manage_support_users` | Alta o edición de una fila de `usuarios` o `departamentos` (`tipo` en el cuerpo). **409** si el nombre ya existe. `60/m` |
 | POST | `api/usuarios/eliminar/` | `can_manage_support_users` | Borrado. **409** si el departamento tiene usuarios o aparece en algún historial (`PROTECT`). `60/m` |
@@ -207,6 +213,7 @@ Todos: `POST`, `multipart/form-data` con el campo **`csv_file`**, límite **5/m*
 | `api/import-facturas/` | `can_import_subs`, `can_import_data` | `subscriptions-facturas`. Las cabeceras se comprueban sin tildes ni mayúsculas en el importador (400 si falta alguna) |
 | `api/import-crm/` | `can_import_crm`, `can_import_data` | `crm_clients` + `crm_logs` |
 | `api/import-support/` | `can_import_support`, `can_import_data` | `support_tickets` |
+| `api/import-support-logs/` | `can_import_support`, `can_import_data` | `support_ticket_logs`. **Suma**, no reemplaza: responde `lote` (`filas`, `nuevos`, `repetidos`, `duplicados_en_archivo`, `tickets`, `desde`, `hasta`) y `cargados` (el resumen por mes). Las cabeceras se comprueban en el importador, con o sin el prefijo `Registros de tiempo/` (400 si falta alguna) |
 
 Respuestas:
 

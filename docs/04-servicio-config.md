@@ -29,18 +29,57 @@ PERMISSION_FIELDS = VIEW_PERMISSION_FIELDS + ACTION_PERMISSION_FIELDS
 
 | Permiso | Abre |
 |---|---|
-| `can_view_subscriptions` | Módulo de suscripciones y su dashboard |
-| `can_view_crm` | Módulo CRM y su dashboard |
-| `can_view_support` | Módulo de soporte y su dashboard |
+| `can_view_subscriptions` | Módulo de suscripciones (puerta exterior) |
+| `can_view_crm` | Módulo CRM (puerta exterior) |
+| `can_view_support` | Módulo de soporte (puerta exterior) |
+| `can_view_subs_dashboard` / `can_view_crm_dashboard` / `can_view_support_dashboard` | El dashboard de cada módulo. Exige además el permiso del módulo. Antes lo abría el del módulo; `config/0012` lo concedió a quien ya lo tenía. La raíz del módulo (`/crm/`…) redirige a la primera página que el usuario pueda ver (`primera_pagina`) |
 | `can_view_imports` | Módulo de importaciones (puerta exterior) |
-| `can_view_subs_analytics` / `..._results` / `..._lifetime` / `..._sales` | Páginas de suscripciones (Sales Report **y** Business Units usan `can_view_subs_sales`) |
+| `can_view_subs_analytics` / `..._results` / `..._lifetime` / `..._sales` / `..._business_units` | Páginas de suscripciones. Sales Report es `can_view_subs_sales` y Business Units `can_view_subs_business_units`: compartían el primero hasta `config/0015`, que concedió el nuevo a quien tenía el de ventas |
 | `can_view_eta` | Reporte ETA |
 | `can_view_crm_analytics` / `can_view_crm_results` | Páginas de CRM |
 | `can_view_support_analytics` / `can_view_support_results` | Páginas de soporte |
 | `can_view_imports_subs` / `_crm` / `_support` / `can_view_import_history` | Una por pestaña de importaciones |
 | `can_view_comisiones` | El informe de comisiones |
+| `can_view_all_periods` | Todos los periodos evaluados de Suscripciones, CRM y Soporte. Sin él, solo el **último periodo calculado** de cada módulo (ver abajo). `config/0013` lo concedió a todas las cuentas existentes; una cuenta nueva nace sin él |
+| `can_view_all_business_units` | Todas las unidades de negocio. Sin él, la página Unidades de negocio enseña solo las de `unidades_negocio` y el bloque RF si `unidad_rf` (ver abajo). `config/0014` lo concedió a todas las cuentas existentes |
 | `can_view_users` | La pantalla de usuarios y grupos (solo verla) |
 | `can_view_auditoria` | El registro de auditoría (`/auditoria/`) |
+
+### Periodos visibles (`services/config/periodos.py`)
+
+Sin `can_view_all_periods` una cuenta solo ve el último periodo calculado de cada módulo, y la restricción
+se aplica en el servidor, no solo en el selector:
+
+- Las páginas de varios periodos (dashboards, Analytics, Resultados, Reporte de ventas, Unidades de negocio,
+  Ciclo de vida) reciben la lista recortada al último (`periodos_visibles`, `acotar_pedidos`), y un
+  `?period=` antiguo se sustituye por el permitido (`periodo_visible`).
+- Los endpoints JSON de un periodo concreto (detalle de resultados, dimensiones, drill-down, cortes diarios,
+  tickets, detalle de lifetime) responden 403 si se pide otro (`periodo_denegado`, `mes_denegado`).
+- Los dashboards de CRM y Soporte, que promedian todos los periodos, se construyen con el último y nada más,
+  con las mismas funciones de promedio que el análisis (`crm.analytics.metrics.promediar_cierres`,
+  `support.analytics.metrics.average_blocks`), para que la forma del bloque no cambie.
+- El reporte ETA y Comisiones no se restringen: son de quien administra, no de lectura.
+
+### Unidades de negocio por cuenta (`services/config/unidades.py`)
+
+Una unidad de negocio es un `Coordinador` del catálogo, y el catálogo cambia, así que no hay un permiso por
+unidad: `can_view_all_business_units` es el interruptor y, sin él, `Profile.unidades_negocio` (M2M a
+`Coordinador`, por id: renombrar no quita nada) más `Profile.unidad_rf` (el bloque RF, que no es un coordinador).
+
+**El interruptor es de la matriz, la lista es del usuario.** El interruptor puede venir del grupo, como cualquier
+permiso; la lista se elige siempre por persona y el grupo ni la lleva ni la sincroniza (`config/0016` la quitó de
+`PermissionGroup`). `Profile.alcance_unidades()` pregunta el interruptor con `has_permission` y, sin él, lee la
+lista del perfil. Con el interruptor la lista no rige, pero se conserva.
+
+- **Solo restringe la página Unidades de negocio** (y su `api/business-units/`). El Reporte de ventas, que
+  tiene su propio permiso, no cambia.
+- El recorte es del servidor (`subscriptions.analytics.queries.restringir_unidades`): el cliente reagrupa cada
+  día desde `dayMetrics` y `zonasConfig`, así que los dos llegan recortados a las zonas visibles.
+- **El consolidado FTTH se ve siempre**, el de toda la empresa. Como sus nodos ya no llegan, viaja sumado en
+  `buData.ftth_consolidado` (un nodo por corte) y no sigue los filtros de sucursal, búsqueda o métrica.
+- El techo de la administración vale también aquí: nadie escribe en la lista de otro unidades que no ve
+  (`unidades_fuera_de_alcance`, que compara las listas guardadas aunque no rijan) ni toca una cuenta con
+  unidades que no ve (`puede_actuar_sobre`).
 
 ### Permisos de acción (cerrados por defecto)
 
@@ -62,6 +101,7 @@ PERMISSION_FIELDS = VIEW_PERMISSION_FIELDS + ACTION_PERMISSION_FIELDS
 | `can_manage_catalogo_ventas` | Catálogos › Ventas: directorio de ventas, unidades de negocio y objetivos comerciales |
 | `can_manage_comisiones` | Comisiones: crear y cerrar periodos, revisar ventas, escribir cumplimientos; supervisores por UN y condiciones de pago |
 | `can_reopen_comisiones` | Reabrir un periodo de comisiones cerrado (archiva el cierre) |
+| `can_delete_comisiones` | Borrar un informe de comisiones en borrador, con lo decidido en él (no se deshace; `config/0019`, cerrado para todos) |
 
 ### Administración de cuentas: un permiso por acción y un techo
 

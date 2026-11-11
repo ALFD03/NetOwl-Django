@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { router } from '@inertiajs/react';
 import {
   AlertTriangle, CalendarRange, Check, FileSpreadsheet, HandCoins, ListChecks, Lock, LockOpen, Percent, Receipt,
-  ShieldAlert,
+  ShieldAlert, Trash2,
 } from 'lucide-react';
 
 import { AppLayout } from '@/shared/layout/AppLayout';
@@ -13,6 +13,7 @@ import {
 } from '@/shared/ui';
 import { useInformeComisiones } from '../hooks/useInformeComisiones';
 import { exportarInforme } from '../lib/exportar';
+import { origenEstado } from '../lib/nomina';
 import {
   aBs, diaAnterior, formatoBs, formatoFecha, formatoMes, formatoMonto, formatoTasa, mesSiguiente, nombreMes, totalBs,
 } from '../lib/formato';
@@ -58,7 +59,7 @@ function indicadoresPendientes(informe: InformeComision): number {
  * sus ventas válidas no vuelven a contar en otro.
  */
 export function InformeView({
-  periodo, periodos, informe, error, propuesta, condiciones, cargos, puedeGestionar, puedeReabrir, archivos,
+  periodo, periodos, informe, error, propuesta, condiciones, cargos, puedeGestionar, puedeReabrir, puedeBorrar, archivos,
 }: ComisionesInformeProps) {
   const c = useInformeComisiones(periodo, Boolean(informe));
   const editable = puedeGestionar && informe?.estado === 'borrador';
@@ -79,6 +80,11 @@ export function InformeView({
   const [confirmando, setConfirmando] = useState<'cerrar' | null>(null);
   // Reabrir pide motivo y el periodo escrito a mano (ver `api_periodo_reabrir`).
   const [reapertura, setReapertura] = useState<{ motivo: string; confirmacion: string } | null>(null);
+  // Borrar pide el periodo escrito a mano (ver `api_periodo_borrar`).
+  const [borrado, setBorrado] = useState<{ confirmacion: string } | null>(null);
+  // Solo un borrador que nunca se cerró: un cierre archivado es historial de lo pagado.
+  const existente = periodos.find((p) => p.periodo === periodo);
+  const borrable = existente?.estado === 'borrador' && archivos.length === 0;
   const [desglose, setDesglose] = useState<PagoComision | null>(null);
   const [exportando, setExportando] = useState(false);
 
@@ -195,7 +201,7 @@ export function InformeView({
                 {informe.corte_adelantos && (
                   <>
                     {' '}· del {formatoFecha(informe.inicio_promo)} al {formatoFecha(informe.fin)}, solo si adelantaron el pago
-                    hasta el <strong className="text-slate-200">{formatoFecha(informe.corte_adelantos)}</strong>
+                    · corte de pagos: <strong className="text-slate-200">{formatoFecha(informe.corte_adelantos)}</strong>
                   </>
                 )}
               </span>
@@ -213,6 +219,18 @@ export function InformeView({
             {editable && (
               <Button variant="outline" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setEditandoPeriodo(true)}>
                 Días promocionales
+              </Button>
+            )}
+            {puedeBorrar && existente?.estado === 'borrador' && (
+              <Button
+                variant="danger"
+                icon={<Trash2 className="h-4 w-4" />}
+                onClick={() => {
+                  c.setError(null);
+                  setBorrado({ confirmacion: '' });
+                }}
+              >
+                Borrar informe
               </Button>
             )}
           </div>
@@ -318,7 +336,7 @@ export function InformeView({
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3">
                 <p className="max-w-3xl text-xs text-slate-400">
-                  {vista === 'revision' && 'Lo que la primera mensualidad no resuelve: todas sus mensualidades están canceladas (¿exoneración?), no tiene ninguna, o pasó a plan gratuito con la mensualidad pagada. Cuéntala o no la cuentes; si no se cuenta, no se paga.'}
+                  {vista === 'revision' && 'Lo que la primera mensualidad no resuelve: pasó a plan gratuito con la mensualidad pagada, o todas sus mensualidades se cancelaron a menos de 20 días de emitidas. Cuéntala o no la cuentes; si no se cuenta, no se paga.'}
                   {vista === 'todas' && 'Cada venta instalada en el periodo, con su clasificación y quién cobra por ella.'}
                   {vista === 'promo_anterior' && `Lo instalado en los días promocionales de ${nombreMes(informe.anterior?.periodo ?? '')}: si ya se cobró allí o toca aquí.`}
                   {vista === 'promo' && `Lo instalado en los días promocionales de ${nombreMes(periodo)}: quién adelantó el pago y cuenta ya aquí.`}
@@ -396,7 +414,6 @@ export function InformeView({
               <IndicadoresPanel
                 informe={informe}
                 editable={editable}
-                onGeneral={(valor) => void c.guardarCumplimientoGeneral(valor)}
                 onCumplimiento={(id, valor) => void c.guardarCumplimiento(id, valor)}
                 onCrecimiento={(id, valor) => void c.guardarCrecimiento(id, valor)}
               />
@@ -587,6 +604,68 @@ export function InformeView({
         )}
       </Modal>
 
+      {/* Borrar no se deshace: se lleva lo decidido en el periodo. Se pide el
+          periodo escrito a mano, que el servidor vuelve a comprobar. */}
+      <Modal
+        isOpen={Boolean(borrado)}
+        onClose={() => setBorrado(null)}
+        title={`Borrar el informe ${periodo}`}
+        subtitle="Esta acción no se puede deshacer"
+        icon={<Trash2 className="h-5 w-5 text-rose-400" />}
+        theme="red"
+        size="md"
+      >
+        {borrado && (
+          <form
+            className="space-y-5"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await c.borrar(borrado.confirmacion.trim())) setBorrado(null);
+            }}
+          >
+            {borrable ? (
+              <StatusMessage
+                status={{
+                  type: 'error',
+                  text: `Se borra el periodo ${periodo} con todo lo decidido en él: las ventas revisadas, las confirmadas de los días promocionales, las agregadas a mano y los cumplimientos y crecimientos escritos. No queda copia: para volver a tenerlo habrá que crearlo y decidirlo todo de nuevo.`,
+                }}
+                icon={<ShieldAlert />}
+              />
+            ) : (
+              <StatusMessage
+                status={{
+                  type: 'warning',
+                  text: `El periodo ${periodo} se cerró antes y tiene cierres archivados: son el historial de lo que se pagó y no se pueden borrar.`,
+                }}
+                icon={<Lock />}
+              />
+            )}
+            <TextField
+              label={`Escribe ${periodo} para confirmar`}
+              required
+              autoComplete="off"
+              placeholder={periodo}
+              disabled={!borrable}
+              value={borrado.confirmacion}
+              onChange={(e) => setBorrado({ confirmacion: e.target.value })}
+            />
+            {c.error && <StatusMessage status={{ type: 'error', text: c.error }} icon={<AlertTriangle />} />}
+            <div className="flex justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => setBorrado(null)}>Cancelar</Button>
+              <Button
+                type="submit"
+                variant="danger"
+                icon={<Trash2 className="h-4 w-4" />}
+                isLoading={c.guardando}
+                disabled={!borrable || borrado.confirmacion.trim() !== periodo}
+              >
+                Borrar definitivamente
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       <Modal
         isOpen={Boolean(desglose)}
         onClose={() => setDesglose(null)}
@@ -605,6 +684,13 @@ export function InformeView({
           <div className="space-y-4">
             {desglose.avisos.length > 0 && (
               <StatusMessage status={{ type: 'warning', text: desglose.avisos.join(' · ') }} icon={<AlertTriangle />} />
+            )}
+            {desglose.estado_bono && (
+              <p className="text-xs text-slate-400">
+                Estado del bono por meta: <strong className="text-white">{desglose.estado_bono.nombre}</strong>{' '}
+                ({origenEstado(desglose.estado_bono)})
+                {desglose.bono_meta ? <> · <strong className="text-amber-400">+{formatoMonto(desglose.bono_meta)}</strong></> : ' · sin bono este mes'}
+              </p>
             )}
             {c.ventas ? <VentasTabla ventas={ventasDelDesglose} /> : <LoadingState message="Cargando ventas..." />}
           </div>

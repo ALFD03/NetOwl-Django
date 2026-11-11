@@ -101,3 +101,4 @@ def personas_fuera_del_directorio() -> list[dict[str, Any]]:
         entrada["cargo"] = COLUMNAS_VENTAS[primera]
         filas.append(entrada)
     return sorted(filas, key=lambda f: -max(f["ordenes"].values()))
+

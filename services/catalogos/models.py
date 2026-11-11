@@ -21,6 +21,10 @@ dueño de las zonas): una misma persona puede llevar dos («German Cerruti» y
 «German Cerruti 2») y una puede estar «Vacante». Por eso es `Coordinador` el
 que apunta a la persona, y no al reves.
 
+La coordinadora de oficina pertenece a un site (`PersonaVentas.site`): es por
+donde el Sales Report la pone bajo su site, con sus ventas y su objetivo de
+ventas del mes (`ObjetivoVentasOficina`).
+
 Vive en el esquema del entorno, como los demas catalogos.
 """
 
@@ -60,9 +64,13 @@ class PersonaVentas(models.Model):
     habitual; solo lo llevan los cargos que supervisan
     (`CARGOS_QUE_SUPERVISAN`). `literal_supervisor` da el que vale.
 
+    `estado_fijo` solo lo lleva el asesor: el estado con que se le aplica el
+    bono por meta cuando el de sus clientes no es el que vale.
+
     `usuario_odoo` solo lo lleva el coordinador de oficina: es el literal de
     `Vendedor`, y se guarda siempre con el sufijo canonico, como el directorio
-    de soporte.
+    de soporte. `site` tambien es solo suyo: el site de los reportes bajo el que
+    se la muestra en el Sales Report.
 
     La comparacion contra el export no distingue mayusculas ni el sufijo
     (`core.odoo_nombres.clave_nombre`), y por eso las dos unicidades son sobre
@@ -75,6 +83,25 @@ class PersonaVentas(models.Model):
     medio = models.CharField(max_length=160)
     medio_supervisor = models.CharField(max_length=160, blank=True, default="")
     usuario_odoo = models.CharField(max_length=200, blank=True, default="")
+    # El estado con que se le aplica el bono por meta a un asesor, fijado a
+    # mano. Vacio: el de la zona donde tiene mas clientes (ver
+    # `comisiones.analytics.calculo._estados_asesores`). Solo lo lleva el asesor.
+    estado_fijo = models.ForeignKey(
+        "subscriptions.Estado",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="asesores_fijados",
+    )
+    # El site del Sales Report al que pertenece una coordinadora de oficina.
+    # `PROTECT`: borrar el site la dejaria fuera del reporte sin avisar.
+    site = models.ForeignKey(
+        "subscriptions.Site",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="coordinadoras_oficina",
+    )
 
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
@@ -114,6 +141,10 @@ class PersonaVentas(models.Model):
         if self.cargo not in CARGOS_QUE_SUPERVISAN or self.medio_supervisor.casefold() == self.medio.casefold():
             self.medio_supervisor = ""
         self.usuario_odoo = normalizar_nombre_odoo(self.usuario_odoo) if self.usuario_odoo else ""
+        if self.cargo != "asesor":
+            self.estado_fijo = None
+        if self.cargo != CARGO_CON_USUARIO:
+            self.site = None
         super().save(*args, **kwargs)
 
     @property
@@ -127,3 +158,45 @@ class PersonaVentas(models.Model):
 
     def __str__(self):
         return f"{self.nombre_completo} ({self.get_cargo_display()})"
+
+
+class ObjetivoVentasOficina(models.Model):
+    """Un tramo del objetivo de ventas de las coordinadoras de oficina.
+
+    Es una cantidad de ventas al mes, no un %: contra ella se mide en el Sales
+    Report lo que vendio la coordinadora como `Medio`. `persona` nula es el
+    **general**, el de todas las que no tengan uno propio; con persona, el
+    **individual**, que manda sobre el general.
+
+    Mismo criterio de vigencia que `ObjetivoComercial`: el tramo vale desde su
+    mes (`desde`, `YYYY-MM`; nulo es "desde siempre") hasta que empieza el
+    siguiente de la misma persona —o del general—, asi que cambiar un objetivo
+    no reescribe los meses que ya pasaron. La unicidad de (persona, desde) la
+    comprueba la vista: Postgres trata los NULL como distintos en un UNIQUE.
+    """
+
+    persona = models.ForeignKey(
+        PersonaVentas,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="objetivos_ventas",
+        limit_choices_to={"cargo": CARGO_CON_USUARIO},
+    )
+    desde = models.CharField(max_length=7, null=True, blank=True)
+    ventas = models.PositiveIntegerField()
+    nota = models.CharField(max_length=255, blank=True, default="")
+    actualizado_por = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "catalogo_objetivos_ventas_oficina"
+        ordering = [models.F("persona").asc(nulls_first=True), models.F("desde").asc(nulls_first=True), "id"]
+        verbose_name = "objetivo de ventas de oficina"
+        verbose_name_plural = "objetivos de ventas de oficina"
+
+    def __str__(self):
+        quien = self.persona.nombre_completo if self.persona_id else "general"
+        return f"{quien} desde {self.desde or 'siempre'}: {self.ventas}"

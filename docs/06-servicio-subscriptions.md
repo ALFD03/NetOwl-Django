@@ -19,6 +19,7 @@ services/subscriptions/
 │   ├── day_metrics.py      El corte acumulado de cada día del mes
 │   ├── lifetime/           Cuánto duraron activas las bajas de cada mes
 │   ├── eta_report.py       El reporte de la reguladora
+│   ├── coordinadoras_oficina.py  Ventas y objetivo de las coordinadoras de oficina (Sales Report)
 │   └── queries.py          Lectura de resultados + Sales Report + Business Units
 ├── models.py               Los catálogos de referencia
 ├── views.py                Dashboard, analytics, results, lifetime, reportes
@@ -694,10 +695,10 @@ nadie. `/subscriptions/config/` sigue respondiendo con una redirección (con
 
 | Página | Contenido | Permiso |
 |---|---|---|
-| `/catalogos/notificaciones/` | Por registrar (productos y zonas importados que el catálogo no reconoce) e Ignorados | cualquiera de los tres; cada área solo con el suyo |
+| `/catalogos/notificaciones/` | Por registrar (productos, zonas y personas importados que el catálogo no reconoce) e Ignorados | cualquiera de los tres; cada área solo con el suyo |
 | `/catalogos/productos/` | Planes y planes reguladores. `?nuevo_plan=` | `can_manage_catalogo_operacional` |
 | `/catalogos/estructura/` | Zonas, sites y estados. `?nueva_zona=` | `can_manage_catalogo_comercial` |
-| `/catalogos/ventas/` | Coordinadores de unidad de negocio y objetivos | `can_manage_catalogo_ventas` |
+| `/catalogos/ventas/` | Directorio de ventas (con el site de cada coordinadora de oficina), coordinadores de unidad de negocio y objetivos, también los de ventas de las oficinas | `can_manage_catalogo_ventas` |
 
 Las zonas por registrar (`zonas_fuera_de_catalogo`, en `analytics/imports.py`)
 **no bloquean nada**, a diferencia de los productos: sus órdenes se analizan
@@ -732,7 +733,29 @@ mismas pestañas con el nombre correcto.
   duplicado responde **409**.
 - `POST /catalogos/api/eliminar/` — baja. Un site, estado o coordinador **con
   zonas colgando no se borra**: la zona los referencia con `PROTECT` y se
-  responde 409 explicando cuál es el estorbo, en vez de un 500.
+  responde 409 explicando cuál es el estorbo, en vez de un 500. Igual un site
+  del que cuelga una coordinadora de oficina.
+
+### Las coordinadoras de oficina en el Sales Report
+
+Los equipos de ventas (`EquipoVentas`, `NombreEquipo` y la columna `Equipo de
+ventas` del import) se quitaron a petición del usuario (`catalogos/0005`): ya no
+se agrupa por ellos. En su lugar, **cada coordinadora de oficina pertenece a un
+site** (`PersonaVentas.site`, solo en ese cargo; se elige en su ficha) y tiene un
+**objetivo de ventas**: una cantidad al mes (`ObjetivoVentasOficina`, Catálogos ›
+Ventas › Objetivos), general o individual, con vigencia por mes como los
+objetivos comerciales. Manda el individual vigente; si no tiene, el general.
+
+El Sales Report abre el bloque de cada site con sus coordinadoras, como
+insignias bajo el título y antes del resumen —`nombre | Medio · Total |
+Objetivo · %`— (`analytics/coordinadoras_oficina.py`,
+`CoordinadorasOficinaBadges`): de cada una, las instalaciones del mes
+(`fecha_inicio`, sin Cotización ni Instalación) en que es el **`Medio`**
+(propias) y en que es el **`Vendedor`** (las de su oficina), con el cruce de
+siempre (`clave_nombre`). **El % Ventas se mide contra las propias**, a petición
+del usuario; las de la oficina solo se enseñan. Viajan por día de instalación y
+el cliente suma hasta el corte de la barra de días. Una coordinadora sin site no
+sale.
 
 **Toda escritura llama a `fixtures.reset_cache()`.** Sin eso, una edición
 tardaría hasta un minuto en verse, o no se vería nunca en el proceso que ya la
@@ -775,6 +798,19 @@ migrar), se sirve el 6% / 3% de siempre en vez de tumbar la página.
   coordinador ni la zona lo mueven, porque un site reparte sus zonas entre varios
   coordinadores). Los totales globales —Analytics, Results, Dashboard,
   consolidado FTTH y bloque RF— usan el general del mes.
+- **Zonas sin objetivo** (`ZonaSinObjetivo`, Catálogos › Ventas › Objetivos,
+  varias a la vez). Para las zonas nuevas: sin base, su meta es cero, pero sus
+  instalaciones y su crecimiento entraban en las cifras de su site y de su
+  coordinador e inflaban el cumplimiento. Mientras su tramo (`desde`/`hasta`,
+  por mes, ambos incluidos) cubre el periodo, la zona **sigue en la tabla de su
+  grupo** —«Sin objetivo», cumplimientos «—»— pero **no entra en el resumen del
+  grupo**: ni en la meta, ni en la base, instalaciones, bajas, crecimiento,
+  churn o cumplimientos. Los hooks suman los totales con `nodosMedidos` y `meta`
+  la salta y la cuenta en `Meta.zonasSinObjetivo`, que el resumen enseña. El
+  consolidado FTTH de Business Units tampoco la suma (salvo el ya sumado que
+  recibe una cuenta restringida). Un tramo por zona: para volver a medirla se le
+  pone `hasta`, y los meses anteriores no cambian. Los totales globales
+  (Analytics, Results, Dashboard) no lo aplican (no tienen el desglose por zona).
 - **Un grupo tiene meta, no tasa**: la suma de la meta de cada zona resuelta
   desde el nivel del grupo. Si el grupo tiene objetivo propio eso es su base ×
   su tasa; si no, cada zona aporta la de su site o su estado.
@@ -820,12 +856,12 @@ hecha desde la web.
 
 | Ruta | Página | Permiso |
 |---|---|---|
-| `/subscriptions/` y `/dashboard/` | `Subscriptions/Dashboard` | `can_view_subscriptions` |
+| `/dashboard/` (`/subscriptions/` redirige a la primera página visible) | `Subscriptions/Dashboard` | `can_view_subscriptions` y `can_view_subs_dashboard` |
 | `/analytics/` | `Subscriptions/Analytics` | `can_view_subs_analytics` |
 | `/results/` y `/results/<periodo>/` | `Subscriptions/Results` | `can_view_subs_results` |
 | `/lifetime/` | `Subscriptions/Lifetime` | `can_view_subs_lifetime` |
 | `/sales-report/` | `Subscriptions/SalesReport` | `can_view_subs_sales` |
-| `/business-units/` | `Subscriptions/BusinessUnits` | `can_view_subs_sales` |
+| `/business-units/` | `Subscriptions/BusinessUnits` | `can_view_subs_business_units` |
 
 `analytics`, `sales_report` y `business_units` envían además `dayMetrics` (el mes
 completo) en los props: **seleccionar un día es una lectura de cliente**.

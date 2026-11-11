@@ -29,7 +29,12 @@ from services.support.analytics.config import (
     SUPPORT_DIMENSION_COLUMNS,
     SUPPORT_DIMENSIONES,
 )
-from services.support.analytics.metrics import compute_metrics_for_period
+from services.support.analytics.escalamiento import (
+    escalados_entre,
+    incorporar_escalamiento,
+    leer_recorridos,
+)
+from services.support.analytics.metrics import average_blocks, compute_metrics_for_period
 from services.support.analytics.usuarios import anotar_departamentos
 
 logger = logging.getLogger(__name__)
@@ -89,8 +94,14 @@ def get_support_cierre_historico(periodos: list[str] | None = None) -> list[dict
         return []
 
 
-def get_support_metric_totals() -> dict:
-    """El dashboard de empresa: promedio de todos los periodos, más su serie."""
+def get_support_metric_totals(solo: str | None = None) -> dict:
+    """El dashboard de empresa: promedio de todos los periodos, más su serie.
+
+    Con `solo`, el mismo bloque construido con ese periodo y nada mas: es el
+    dashboard de quien no ve todos los periodos (`services/config/periodos.py`).
+    """
+    if solo:
+        return _metric_totals_de_un_periodo(solo)
     db = DBConnector()
     try:
         df = db.query(f"""
@@ -121,6 +132,32 @@ def get_support_metric_totals() -> dict:
             "periodos_evaluados": 0,
             "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": [],
         }
+
+
+def _metric_totals_de_un_periodo(periodo: str) -> dict:
+    """`get_support_metric_totals` sobre un solo periodo, con la misma forma.
+
+    El total sale del cierre del periodo y cada grupo de su fila de la
+    dimension `grupo_trabajo`, ya persistida; los dos pasan por
+    `average_blocks` para que las claves sean exactamente las del global.
+    """
+    historico = get_support_cierre_historico([periodo])
+    if not historico:
+        return {
+            "periodos_evaluados": 0,
+            "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": [],
+        }
+    bloque = {k: v for k, v in historico[0].items() if k != "periodo_reporte"}
+    por_grupo = {
+        fila["grupo_trabajo"]: average_blocks([fila["metricas"]])
+        for fila in get_support_dimension_metrics(periodo, dimension=DIM_GRUPO)
+    }
+    return {
+        "periodos_evaluados": 1,
+        "resumen_global": average_blocks([bloque]),
+        "por_grupo_trabajo": por_grupo,
+        "historico_tendencias": historico,
+    }
 
 
 def get_support_dimension_metrics(
@@ -183,16 +220,21 @@ def _load_period_cohort(db: DBConnector, periodo: str) -> PeriodCohort:
     # Primer instante del mes siguiente, sin dependencias extra.
     hasta = datetime(desde.year + desde.month // 12, desde.month % 12 + 1, 1)
 
+    # Más los escalados en el mes, que nacieron y cerraron fuera de él pero que
+    # ese mes ATC despachó y Soporte recibió (ver `escalamiento.py`).
+    escalados = escalados_entre(db, desde, hasta)
     df = db.query(f"""
         SELECT * FROM {DB_SCHEMA}.{TableNames.SUPPORT_TICKETS}
         WHERE (creado_el >= %s AND creado_el < %s)
            OR (ultima_actualizacion_etapa >= %s AND ultima_actualizacion_etapa < %s)
-    """, params=[desde, hasta, desde, hasta])
+           OR ticket_sequence = ANY(%s::text[])
+    """, params=[desde, hasta, desde, hasta, escalados])
 
     if df.empty:
         return PeriodCohort(periodo, df)
 
-    return build_cohort(classify_tickets(df), periodo)
+    recorridos = leer_recorridos(db, df["ticket_sequence"].astype(str).unique().tolist())
+    return build_cohort(incorporar_escalamiento(classify_tickets(df), recorridos), periodo)
 
 
 def get_support_breakdown(

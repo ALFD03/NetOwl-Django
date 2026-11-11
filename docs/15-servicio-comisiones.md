@@ -44,6 +44,16 @@ venta válida de un periodo cerrado). El corte es `ComisionPeriodo.corte_adelant
 propuesto el día `CondicionesComision.dia_corte` (22) del mes siguiente y
 editable por periodo; lo pagado después del corte ya va al siguiente.
 
+**El corte es la ventana de pago de todo el periodo, no solo de los días
+promocionales.** Una venta de `regular` o de `promo_anterior` que no tiene la
+primera mensualidad pagada hasta el corte es **no pagada**, aunque el export
+traiga facturas de los meses siguientes pagadas: las facturas creadas después
+del corte ni se miran (`primera_mensualidad(..., hasta=corte)`) y una pagada
+después del corte es como si no se hubiera pagado (`clasificar(..., corte=)`).
+Ejemplo: SUB119892, instalada el 25/08, con la mensualidad del 05/09 cancelada a
+los 25 días y otra del 01/11; para septiembre (corte 22/10) la del 01/11 no
+existe, así que queda excluida por la cancelación, se pague o no la de noviembre.
+
 **Cuándo se pagó** sale del export de facturas: la «Fecha del último pago». Si el
 export cargado no la trae, la «Última actualización el» (pagar la factura la
 actualiza, así que el pago no es posterior) y, si tampoco, el «Creado el», que es
@@ -100,12 +110,12 @@ manda la más nueva: un pago revertido suele ser uno que no llegó al banco y el
 cliente volvió a pagar. Una factura de otro mes ya es la mensualidad siguiente y
 no la sustituye.
 
-Solo cuenta como pagada una factura **Registrada** con el pago **Pagado** o **En
-proceso de pago**. Pagado parcialmente, Revertido y Sin pagar no; Borrador
+Solo cuenta como pagada una factura **Registrada** con el pago **Pagado**, **En
+proceso de pago** o **Pagado parcialmente**. Revertido y Sin pagar no; Borrador
 todavía no se emitió y Cancelado no cuenta. **Que la suscripción siga hoy en
 progreso no importa**: si la primera mensualidad está pagada, vale aunque hoy
 esté en pausa o cancelada. Hasta que se cierra, el informe se recalcula con lo
-último importado: lo que esté pagado el día del cierre es lo que cuenta.
+último importado, pero lo que cuenta es lo pagado **hasta el corte**, no hasta el día en que se cierra.
 
 `reglas.clasificar`, en este orden:
 
@@ -120,8 +130,9 @@ esté en pausa o cancelada. Hasta que se cierra, el informe se recalcula con lo
 | Registrada sin pagar (o pagada en parte, o revertida) | **no pagada** |
 | En borrador | **no pagada** |
 | «Nada que facturar» sin mensualidad pagada | excluida |
-| Todas sus mensualidades canceladas | **en revisión**: ¿exoneración? |
-| Sin factura de mensualidad, «Facturado por completo» o «Por facturar» | **en revisión** |
+| Todas sus mensualidades canceladas, la última a 20 días o más de emitida («Creado el» → «Última actualización el») | excluida: el cliente no pagó |
+| Todas sus mensualidades canceladas, la última a menos de 20 días de emitida, o sin una de las dos fechas | **en revisión** |
+| Sin factura de mensualidad, «Facturado por completo» o «Por facturar» | **no pagada**: sin factura no se paga |
 | Sin factura ni estado de factura | excluida |
 
 **Gratuita** es lo mismo que en el análisis mensual: archivada en el export
@@ -209,15 +220,59 @@ Las reglas viven en `reglas.calcular_pagos`; los montos y tramos, en
   | 21–25 | ventas × 7$ |
   | 26+ | ventas × 8$ |
 
-- **Supervisor** y **coordinador de oficina**: `monto_equipo` (2.5$) por cada
-  venta residencial de su equipo y `monto_directa` (4$) por cada una propia
-  (`Medio` es él). El total se multiplica por su **% de cumplimiento del
-  objetivo**, con tope en 100%. La política dice que vendrá de un campo de
-  suscripciones que aún no existe; hasta entonces se escribe en el informe un
-  **cumplimiento general** del periodo (`ComisionPeriodo.cumplimiento_general_pct`),
-  el mismo para todos. Quien tenga uno distinto lo lleva en su fila
-  (`IndicadorComision`), y borrarlo lo devuelve al general. Sin ninguno de los
-  dos paga como 100% y lo avisa, pero **no deja cerrar**. La PYME queda fuera de la multiplicación: es del vendedor
+- **Bono por meta del asesor** (`CondicionesComision.bonos_meta`, `reglas.bono_meta`):
+  aparte de los tramos y sumado al neto, un monto único según cuántas ventas
+  residenciales válidas hizo (las mismas de su tramo, sin PYME) y el **estado en
+  que vende**. Una tabla por estado; cada tramo vale desde su inicio hasta el
+  siguiente, por debajo del primero no hay bono, y un estado sin tabla no paga
+  ninguno. `comisiones/0009` sembró los de la política:
+
+  | Ventas | Aragua | Carabobo |
+  |---|---|---|
+  | 15–19 | 50$ | — |
+  | 20–29 | 80$ | — |
+  | 30–39 | 120$ | 120$ |
+  | 40–49 | 200$ | 200$ |
+  | 50+ | 250$ | 250$ |
+
+  La política dice «más de 50» tras «40 a 49»: 50 exacto cobra el último tramo,
+  como el 1% del coordinador de UN. **El estado del asesor** es el fijado a mano en
+  Catálogos › Ventas (`PersonaVentas.estado_fijo`) o, si no tiene, el de **la zona
+  donde tiene más clientes** (clientes distintos de todas las suscripciones en que
+  es el `Medio`, no solo las del periodo; empate por nombre de zona; una zona fuera
+  del catálogo no cuenta) — `calculo._estados_asesores`. Cada pago lleva el estado
+  usado y de dónde salió (`estado_bono`), y el cierre lo congela con el resto. Un
+  asesor que con algún estado cobraría bono y no tiene ninguno sale con aviso.
+
+- **Supervisor** y **coordinador de oficina**: un monto por cada venta
+  residencial de su equipo y otro por cada una propia (`Medio` es él), **con
+  tarifas separadas por cargo**: el supervisor `monto_equipo` (2.5$) y
+  `monto_directa` (4$); la oficina `monto_equipo_oficina` (2.5$) y
+  `monto_directa_oficina` (2.5$: la oficina cobra la propia igual que la de su
+  equipo). Se editan aparte en Condiciones; un cierre congelado antes de
+  separarlas solo trae las del supervisor, que entonces valían para los dos
+  (`comisiones/0010`). El total se multiplica por su **% de cumplimiento del
+  objetivo**, con tope en 100%, que es el **% Ventas del site** del mes
+  calendario (`calculo._cumplimientos`, con
+  `subscriptions/analytics/cumplimiento_sites.py`: instalaciones de las zonas
+  del site contra su meta, con la regla de objetivos del Sales Report y sin las
+  zonas sin objetivo):
+  - **Coordinadora de oficina**: el de su site (`PersonaVentas.site`). Se
+    enseña además su **cumplimiento personal** —sus ventas como `Medio` contra
+    su objetivo de ventas—, que no paga.
+  - **Supervisor**: el de los sites donde están las zonas de su coordinador de
+    UN (`SupervisorUnidad`), **promedio simple** si son varios. **No se deduce
+    nada de las ventas**: sin UN asignada no tiene cálculo y se escribe a mano
+    (antes tomaba el site de la oficina con que más vendía).
+  - Por orden manda: lo **escrito a mano** para la persona
+    (`IndicadorComision`) y luego lo calculado. **No hay un cumplimiento
+    general del periodo** (se quitó a petición del usuario, `comisiones/0011`):
+    quien no tenga cálculo (sin site, sin UN asignada, o el mes sin
+    analizar) se escribe a mano. Sin ninguno paga como 100% y lo avisa, pero
+    **no deja cerrar**.
+
+  Las ventas que no cayeron en su territorio se pagan igual: el % solo
+  multiplica, no decide qué ventas cuentan. La PYME queda fuera de la multiplicación: es del vendedor
   directo.
 - **Coordinador de unidad de negocio**: por cada venta residencial de su
   equipo, el monto del tramo de **crecimiento del mes de sus unidades** (por
@@ -258,6 +313,14 @@ fila del periodo bloqueada. Cada reapertura deja una versión más; las versione
 no se editan ni se borran (el modelo lo impide y la FK es `PROTECT`), y desde el
 paso de cierre se descarga cada una como el mismo Excel de la nómina.
 
+**Borrar un informe** (`api/periodo/borrar/`) tiene también permiso propio
+(`can_delete_comisiones`, cerrado para todos). Solo vale para un borrador que
+**nunca se cerró**: se lleva el periodo con sus revisiones, sus ventas a mano y
+sus indicadores, sin copia. El botón abre un modal que avisa de lo que se pierde
+y pide el periodo escrito a mano, que el servidor vuelve a comprobar. Un periodo
+cerrado se reabre antes; uno con cierres archivados no se borra nunca, porque
+esos cierres son el historial de lo que se pagó.
+
 ## Bolívares: la tasa CONATEL del mes siguiente
 
 Las comisiones se calculan en dólares y se pagan el mes siguiente (las de
@@ -280,8 +343,8 @@ se paga con ella.
 
 El informe se recorre en **cuatro pasos**, en el orden en que se prepara un
 pago, y abre en el primero que falte: **Revisar ventas** (las `Por facturar`
-por decidir, o todas las ventas), **Indicadores** (el cumplimiento general, el
-propio de quien lo tenga distinto y el crecimiento de cada coordinador de UN,
+por decidir, o todas las ventas), **Indicadores** (el cumplimiento de cada
+supervisor y coordinadora de oficina —el calculado, o el escrito a mano— y el crecimiento de cada coordinador de UN,
 todos en una pantalla para que un 9 que debía ser 90 salte a la vista),
 **Nómina** y **Cerrar** (lo que falta, enlazado a su paso). Encima, el total a
 pagar en $ y en Bs y la tasa CONATEL; la del día, solo como referencia. Los %
@@ -293,21 +356,23 @@ cobra y un buscador de personas; a la derecha, la elegida (`lib/nomina.ts`,
 `NominaView`).
 
 - **La unidad la encabeza su coordinador de UN**; debajo, cada supervisor con
-  sus asesores. Un supervisor va a la unidad donde más supervisa; un asesor, con
-  el supervisor con quien más vende y en la unidad de ese supervisor.
+  sus asesores. Un supervisor va a la unidad que tiene **asignada** en
+  Comisiones › Supervisores; un asesor, con el supervisor con quien más vende y
+  en la unidad de ese supervisor.
 - **Las coordinadoras de oficina no son del equipo de un coordinador de UN**:
   van aparte, en su propia sección, y cada una enseña con qué unidades comparte
-  ventas. La unidad, a su vez, dice con qué oficinas comparte las suyas.
-- **Lo que no tiene unidad va con su oficina**, con la misma forma que una
-  unidad: el supervisor sin coordinador de UN, con la oficina con que cargó más
-  ventas; el asesor sin supervisor, con la oficina de más ventas suyas (y el
-  supervisado por una oficina, con esa oficina). Solo lo que no tiene ni unidad
-  ni oficina queda en **«Sin unidad ni oficina»**, al final: en la práctica, los
-  contratistas, que no traen supervisor ni `Vendedor`.
+  ventas. La unidad, a su vez, dice con qué oficinas comparte las suyas. **Una
+  oficina no lleva equipo**: en su sección solo está la coordinadora.
+- **Lo que no tiene unidad asignada va aparte**, en **«Sin unidad de
+  negocio»**, al final, agrupado por supervisor: el supervisor sin coordinador
+  de UN asignado y el asesor cuyo supervisor principal no tiene unidad (o es
+  una oficina, o sus ventas no traen supervisor). **No se deduce** de qué
+  oficina o site es nadie, a petición del usuario: para que salga en una unidad
+  hay que asignársela. Antes iban con la oficina con que más cargaron.
 - **Cada persona sale una sola vez**, con su pago entero: el tramo de un asesor
   depende de todas sus ventas y no se reparte. Si vendió también con otro
   supervisor, su fila lo dice («+2 con otro supervisor, incluidas»). Así las
-  unidades, las oficinas con su equipo y lo de aparte suman exactamente el
+  unidades, las oficinas y lo de aparte suman exactamente el
   total a pagar.
 - Las columnas son las del pago: **ventas pagadas / validadas** (en ámbar cuando
   no se pagan todas: el tramo de un asesor descuenta, o el crecimiento de un
@@ -353,7 +418,7 @@ maquetadas celda a celda.
 |---|---|---|
 | `/comisiones/?periodo=` | El informe en cuatro pasos (revisión, indicadores, nómina por unidad, cierre), total a pagar y tasas, exportación a Excel. La revisión tiene cinco vistas: por decidir, días promocionales del mes anterior (qué se cobró allí; confirmación en el primer periodo), días promocionales del mes (quién adelantó el pago), agregadas a mano (con el formulario para agregar) y todas las ventas | `can_view_comisiones` (escribir: `can_manage_comisiones`) |
 | `/comisiones/supervisores/` | A qué coordinador de UN responde cada supervisor (uno a uno o en bloque) | `can_manage_comisiones` |
-| `/comisiones/condiciones/` | Tramos, montos, día promocional, días de espera, día de corte de los adelantos y los % de los planes PYME. Se abre en lectura (quién cobra qué, tramos con sus saltos y un simulador, fechas de un periodo de ejemplo, última modificación y quién la hizo); «Editar» muestra los cambios pendientes y los errores antes de guardar | `can_manage_comisiones` |
+| `/comisiones/condiciones/` | Tramos, bonos por meta por estado, montos, día promocional, días de espera, día de corte de los adelantos y los % de los planes PYME. Se abre en lectura (quién cobra qué, tramos con sus saltos y un simulador, fechas de un periodo de ejemplo, última modificación y quién la hizo); «Editar» muestra los cambios pendientes y los errores antes de guardar | `can_manage_comisiones` |
 
 El detalle venta a venta no viaja en los props —un mes son miles de filas—: lo
 pide la página a `api/ventas/` la primera vez que hace falta (desglose de una

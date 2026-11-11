@@ -76,19 +76,32 @@ def _tramos_un() -> list[dict]:
     ]
 
 
+def _bonos_meta() -> list[dict]:
+    """Sin bonos: los de la politica los siembra `comisiones/0009`, que conoce los estados."""
+    return []
+
+
 class CondicionesComision(models.Model):
     """Las tarifas y los tramos de pago. Fila unica (pk=1).
 
     - **Asesor** (residencial, como `Medio`): por tramos de cantidad de ventas
       (`tramos_asesor`).
-    - **Supervisor y coordinador de oficina**: `monto_equipo` por cada venta
-      residencial de su equipo y `monto_directa` por cada una propia, y el
-      total por el % de cumplimiento de su objetivo (tope 100%).
+    - **Supervisor**: `monto_equipo` por cada venta residencial de su equipo y
+      `monto_directa` por cada una propia, y el total por el % de cumplimiento
+      de su objetivo (tope 100%).
+    - **Coordinador de oficina**: la misma regla con sus tarifas,
+      `monto_equipo_oficina` y `monto_directa_oficina`. Se separaron porque la
+      oficina cobra 2.5$ tambien por la venta propia, no 4$.
     - **Coordinador de unidad de negocio**: por cada venta residencial de su
       equipo, el monto del tramo de crecimiento de sus unidades
       (`tramos_un`), y `monto_directa_un` por cada una propia. Sin objetivo.
     - **PYME**: el % del plan (`Plan.comision_pyme_pct`) a quien la vendio,
       y a nadie mas. No cuenta para ningun tramo.
+    - **Bono por meta del asesor** (`bonos_meta`): un monto unico, aparte de
+      los tramos, segun cuantas ventas residenciales hizo y el estado en que
+      vende. Una entrada por estado, `{"estado_id", "tramos": [{"desde",
+      "monto"}]}`; cada tramo vale desde `desde` ventas hasta el siguiente, y
+      por debajo del primero no hay bono. Un estado sin entrada no tiene bono.
 
     `dia_promocional` es el dia en que suelen empezar los dias promocionales,
     que es donde se corta cada periodo de comisiones; se propone al calcular
@@ -101,9 +114,12 @@ class CondicionesComision(models.Model):
 
     monto_equipo = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("2.5"))
     monto_directa = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("4"))
+    monto_equipo_oficina = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("2.5"))
+    monto_directa_oficina = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("2.5"))
     monto_directa_un = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("4"))
     tramos_asesor = models.JSONField(default=_tramos_asesor)
     tramos_un = models.JSONField(default=_tramos_un)
+    bonos_meta = models.JSONField(default=_bonos_meta)
     dia_promocional = models.PositiveSmallIntegerField(default=25)
     dias_espera = models.PositiveSmallIntegerField(default=15)
     dia_corte = models.PositiveSmallIntegerField(default=22)
@@ -142,7 +158,9 @@ class ComisionPeriodo(models.Model):
     comision es del periodo siguiente, **salvo que el cliente adelante el
     pago**: si la primera mensualidad estaba pagada el dia `corte_adelantos`
     (el 22 del mes siguiente, o el que se escriba), cuenta en este y ya no en
-    el siguiente. Como los dias promocionales se adelantan o se retrasan, el
+    el siguiente. Ese corte es ademas la ventana de pago de **todo** el periodo:
+    una venta sin la primera mensualidad pagada hasta ese dia no se paga,
+    aunque despues lleguen facturas pagadas. Como los dias promocionales se adelantan o se retrasan, el
     inicio de los de cada mes se guarda aqui (`inicio_promo`) y el periodo
     siguiente arranca en el.
 
@@ -159,9 +177,6 @@ class ComisionPeriodo(models.Model):
     # Nulo: el `dia_corte` de las condiciones, en el mes siguiente.
     corte_adelantos = models.DateField(null=True, blank=True)
     estado = models.CharField(max_length=10, choices=ESTADO_PERIODO_CHOICES, default="borrador")
-    # El % de cumplimiento de todos los supervisores y coordinadores de oficina
-    # del periodo, salvo quien tenga uno propio en `IndicadorComision`.
-    cumplimiento_general_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     # La tasa CONATEL con que se paga: el bolivar oficial del dia 1 del mes
     # siguiente, y de que publicacion del BCV salio (la ultima antes, si ese
     # dia no hubo). Se consulta una vez: el valor de un dia pasado no cambia.
@@ -202,9 +217,9 @@ DECISION_REVISION_CHOICES = [
 class RevisionComision(models.Model):
     """La decision a mano sobre una venta: contarla en su periodo o no contarla.
 
-    Las que van a revision son las que las facturas no resuelven: la
-    suscripcion y su primera mensualidad se contradicen, la mensualidad se
-    cancelo (¿exoneracion?) o no hay ninguna. La decision manda sobre la
+    Las que van a revision son las que las facturas no resuelven: paso a plan
+    gratuito con la mensualidad pagada, o todas sus mensualidades se cancelaron
+    a menos de 20 dias de emitidas (o no se sabe cuando). La decision manda sobre la
     clasificacion, tambien si despues cambian los datos, hasta que se deshace.
     Una venta solo es candidata en el periodo de su instalacion (o en dos, si
     se instalo en dias promocionales), asi que no contarla es que no se paga.
@@ -265,10 +280,9 @@ class IndicadorComision(models.Model):
     """Lo que de una persona en un periodo no sale de las suscripciones.
 
     - `cumplimiento_pct`: el % de objetivo de un supervisor o coordinador de
-      oficina, que multiplica su total (tope 100%). La politica dice que vendra
-      de un campo de suscripciones que aun no existe; hasta entonces se escribe
-      uno para todos (`ComisionPeriodo.cumplimiento_general_pct`) y este solo
-      hace falta para quien tenga uno distinto.
+      oficina, escrito a mano, que multiplica su total (tope 100%). Manda sobre
+      el calculado del % Ventas de su site (`calculo._cumplimientos`), y es lo
+      unico que vale para quien no tiene calculo. No hay uno general.
     - `crecimiento_pct`: corrige a mano el crecimiento de un coordinador de UN
       cuando Unidades de negocio no tiene el mes calculado.
     """

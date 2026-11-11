@@ -20,6 +20,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from core.config import DB_SCHEMA
+from services.config.unidades import lista_de
 
 # --- CATALOGO UNICO DE PERMISOS ---
 # Profile y PermissionGroup comparten exactamente la misma matriz. Declararla
@@ -35,13 +36,22 @@ from core.config import DB_SCHEMA
 # True antes de que el nuevo valor por defecto pueda afectarlas.
 VIEW_PERMISSION_FIELDS = [
     'can_view_subscriptions', 'can_view_crm', 'can_view_imports', 'can_view_support',
+    # El dashboard de cada modulo, aparte de entrar en el (ver `PermissionMatrix`).
+    'can_view_subs_dashboard', 'can_view_crm_dashboard', 'can_view_support_dashboard',
     'can_view_subs_analytics', 'can_view_subs_results', 'can_view_subs_lifetime',
-    'can_view_subs_sales', 'can_view_eta', 'can_view_crm_analytics',
+    'can_view_subs_sales', 'can_view_subs_business_units', 'can_view_eta', 'can_view_crm_analytics',
     'can_view_crm_results', 'can_view_support_analytics', 'can_view_support_results',
+    # Los tickets abiertos de hoy, de los logs de etapa. No abre pagina: recorta
+    # lo que ensena el Dashboard de soporte.
+    'can_view_support_abiertos',
     # Paginas del modulo de Importaciones (una por pestana).
     'can_view_imports_subs', 'can_view_imports_crm', 'can_view_imports_support',
     'can_view_import_history',
     'can_view_comisiones',
+    # Profundidad historica: todos los periodos evaluados o solo el ultimo.
+    'can_view_all_periods',
+    # Unidades de negocio: todas, o solo las de `unidades_negocio` (+ RF).
+    'can_view_all_business_units',
     # Administracion: ver la pantalla de cuentas y grupos, y el registro de
     # auditoria.
     'can_view_users', 'can_view_auditoria',
@@ -54,7 +64,7 @@ ACTION_PERMISSION_FIELDS = [
     'can_manage_catalogo_comercial', 'can_manage_catalogo_operacional',
     'can_manage_catalogo_ventas',
     'can_manage_support_users',
-    'can_manage_comisiones', 'can_reopen_comisiones',
+    'can_manage_comisiones', 'can_reopen_comisiones', 'can_delete_comisiones',
     # Administracion de cuentas, un permiso por accion (antes `can_manage_users`).
     'can_create_users', 'can_edit_user_permissions', 'can_change_passwords',
     'can_delete_users', 'can_manage_groups',
@@ -66,16 +76,15 @@ ACTION_PERMISSION_FIELDS = [
 
 PERMISSION_FIELDS = VIEW_PERMISSION_FIELDS + ACTION_PERMISSION_FIELDS
 
-# Con lo que nace una cuenta nueva. Solo el modulo de suscripciones, que es
-# justo lo que abre su dashboard: `services/subscriptions/views.py:dashboard`
-# esta detras de `can_view_subscriptions` y no tiene permiso propio; las demas
-# paginas del modulo (analytics, results, lifetime, sales, ETA) si lo tienen y
-# quedan cerradas. Lo demas se concede a mano desde `/auth/users/`.
+# Con lo que nace una cuenta nueva. Solo el modulo de suscripciones y su
+# dashboard: `services/subscriptions/views.py:dashboard` exige los dos. Las
+# demas paginas del modulo (analytics, results, lifetime, sales, ETA) quedan
+# cerradas. Lo demas se concede a mano desde `/auth/users/`.
 #
 # `web/src/shared/constants/permissions.ts` repite esta lista: es el espejo que
 # abre el formulario de "Nuevo Usuario", y el formulario manda la matriz entera,
 # asi que las dos tienen que decir lo mismo (ver CLAUDE.md).
-PERMISOS_INICIALES = ['can_view_subscriptions']
+PERMISOS_INICIALES = ['can_view_subscriptions', 'can_view_subs_dashboard']
 
 
 class PermissionMatrix(models.Model):
@@ -94,11 +103,25 @@ class PermissionMatrix(models.Model):
     can_view_imports = models.BooleanField(default=False)
     can_view_support = models.BooleanField(default=False)
 
+    # --- Dashboards ---
+    # Entrar en un modulo ya no abre su dashboard: es una pagina mas, con su
+    # propio permiso, para poder dar a alguien una sola pagina concreta del
+    # modulo. El permiso del modulo sigue siendo la puerta (el dashboard exige
+    # los dos, como las pestanas de Importaciones). La migracion 0012 se lo
+    # concedio a quien ya entraba en el modulo, asi que nadie perdio nada.
+    can_view_subs_dashboard = models.BooleanField(default=False)
+    can_view_crm_dashboard = models.BooleanField(default=False)
+    can_view_support_dashboard = models.BooleanField(default=False)
+
     # --- Paginas de metricas ---
     can_view_subs_analytics = models.BooleanField(default=False)
     can_view_subs_results = models.BooleanField(default=False)
     can_view_subs_lifetime = models.BooleanField(default=False)
     can_view_subs_sales = models.BooleanField(default=False)
+    # Unidades de negocio. Compartia `can_view_subs_sales` con el Reporte de
+    # ventas; se separo para poder dar una sin la otra. La migracion 0015 se lo
+    # concedio a quien tenia el de ventas.
+    can_view_subs_business_units = models.BooleanField(default=False)
     can_view_eta = models.BooleanField(default=False)
 
     can_view_crm_analytics = models.BooleanField(default=False)
@@ -106,12 +129,28 @@ class PermissionMatrix(models.Model):
 
     can_view_support_analytics = models.BooleanField(default=False)
     can_view_support_results = models.BooleanField(default=False)
+    # El bloque de abiertos del Dashboard. La migracion 0017 se lo concedio a
+    # quien ya veia el dashboard o Analytics de soporte.
+    can_view_support_abiertos = models.BooleanField(default=False)
 
     # --- Paginas del modulo de Importaciones ---
     can_view_imports_subs = models.BooleanField(default=False)
     can_view_imports_crm = models.BooleanField(default=False)
     can_view_imports_support = models.BooleanField(default=False)
     can_view_import_history = models.BooleanField(default=False)
+
+    # --- Periodos evaluados ---
+    # Sin el, Suscripciones, CRM y Soporte ensenan solo el ultimo periodo
+    # calculado (`services/config/periodos.py`). La migracion 0013 se lo dio a
+    # todas las cuentas que ya existian; una cuenta nueva nace sin el.
+    can_view_all_periods = models.BooleanField(default=False)
+
+    # --- Unidades de negocio ---
+    # Con `can_view_all_business_units`, la pagina Unidades de negocio entera.
+    # Sin el, solo las unidades de la lista del usuario (`Profile.unidades_negocio`)
+    # y el consolidado FTTH, que se ve siempre. La migracion 0014 dio el
+    # interruptor a todas las cuentas existentes.
+    can_view_all_business_units = models.BooleanField(default=False)
 
     # --- Comisiones ---
     # Ver el informe. Calcularlo, revisar sus casos, cerrarlo y configurar los
@@ -121,6 +160,9 @@ class PermissionMatrix(models.Model):
     # deshace una nomina ya pagada: el cierre queda archivado
     # (`ComisionCierreArchivado`), pero la decision no es de quien calcula.
     can_reopen_comisiones = models.BooleanField(default=False)
+    # Borrar un informe en borrador con todo lo decidido en el (revisiones,
+    # ventas a mano, indicadores). Aparte de gestionar: no se deshace.
+    can_delete_comisiones = models.BooleanField(default=False)
 
     # --- Administracion de cuentas ---
     # `can_manage_users` era un solo interruptor para todo: ver, crear, borrar,
@@ -216,6 +258,17 @@ class Profile(PermissionMatrix):
 
     group = models.ForeignKey(PermissionGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name='members')
 
+    # Las unidades de negocio que ve sin `can_view_all_business_units`. Son del
+    # usuario y no de la matriz: un grupo no las lleva ni las sincroniza (ver
+    # `services/config/unidades.py`). Es una relacion con el catalogo y no un
+    # permiso por unidad, porque las unidades cambian; por id, asi que renombrar
+    # una no se la quita a nadie.
+    unidades_negocio = models.ManyToManyField(
+        'subscriptions.Coordinador', blank=True, related_name='+',
+    )
+    # El bloque RF no es un coordinador: agrupa todas las zonas RF.
+    unidad_rf = models.BooleanField(default=False)
+
     def has_permission(self, perm_name: str) -> bool:
         """Si esta cuenta tiene el permiso indicado.
 
@@ -227,6 +280,16 @@ class Profile(PermissionMatrix):
         if self.group:
             return getattr(self.group, perm_name, False)
         return getattr(self, perm_name, False)
+
+    def alcance_unidades(self):
+        """Las unidades de negocio que ve la cuenta, o None si las ve todas.
+
+        El interruptor se pregunta como cualquier permiso (superusuario y grupo
+        incluidos); la lista es siempre la del perfil.
+        """
+        if self.has_permission('can_view_all_business_units'):
+            return None
+        return lista_de(self)
 
     def sync_permissions_from_group(self):
         """Copia al perfil la matriz de su grupo. Sin grupo no hace nada."""

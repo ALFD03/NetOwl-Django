@@ -394,11 +394,19 @@ export interface ObjetivosConfig {
   sucursales: Record<string, TramoObjetivo[]>;
   /** Por nodo, con la clave de la dimensión `zona_sucursal`: `"Guacara - NYC"`. */
   zonas_sucursal: Record<string, TramoObjetivo[]>;
+  /**
+   * Las zonas apartadas del cumplimiento, por nombre, con su tramo de meses
+   * (ambos extremos incluidos; nulo es sin límite). Opcional: una página
+   * servida antes de existir no lo trae.
+   */
+  zonas_sin_objetivo?: Record<string, { desde: string | null; hasta: string | null }>;
   semaforo: SemaforoObjetivos;
 }
 
 export type CatalogoTipo =
   | 'personas'
+  | 'objetivos_oficina'
+  | 'zonas_sin_objetivo'
   | 'planes'
   | 'zonas'
   | 'sites'
@@ -457,6 +465,22 @@ export interface CatalogoPlanRegulador {
   notas: string;
   /** Cuántos planes comerciales se declaran con él. */
   planes: number;
+}
+
+/** Una zona apartada del cumplimiento durante un tramo de meses (`ZonaSinObjetivo`). */
+export interface CatalogoZonaSinObjetivo {
+  id: number;
+  zona_id: number;
+  zona: string;
+  site: string;
+  coordinador: string;
+  /** `YYYY-MM`; vacío es desde siempre. */
+  desde: string;
+  /** `YYYY-MM`, incluido; vacío es sin fin. */
+  hasta: string;
+  nota: string;
+  actualizado_por: string;
+  actualizado_en: string;
 }
 
 export interface CatalogoZona {
@@ -581,6 +605,31 @@ export interface CatalogoPersonaVentas {
   usuario_odoo: string;
   /** Las unidades de negocio que lleva (solo el coordinador de UN). */
   unidades: string[];
+  /**
+   * El estado con que se le aplica el bono por meta, fijado a mano (solo el
+   * asesor). Nulo: el de la zona donde tiene más clientes.
+   */
+  estado_fijo_id: number | null;
+  estado_fijo: string;
+  /** El site del Sales Report de una coordinadora de oficina (solo ese cargo). */
+  site_id: number | null;
+  site: string;
+}
+
+/**
+ * Un tramo del objetivo de ventas de las coordinadoras de oficina: cuántas
+ * ventas al mes. Sin persona es el general; con persona, el suyo, que manda.
+ */
+export interface CatalogoObjetivoOficina {
+  id: number;
+  persona_id: number | null;
+  persona: string;
+  /** `YYYY-MM`; vacío es "desde siempre". */
+  desde: string;
+  ventas: number;
+  nota: string;
+  actualizado_por: string;
+  actualizado_en: string;
 }
 
 /** Una unidad de negocio (el `Coordinador` de las zonas) y quién la lleva. */
@@ -627,6 +676,7 @@ export interface CatalogosNotificacionesProps extends CatalogosPaginaProps {
     reguladores: CatalogoPlanRegulador[];
     tiposPersona: CatalogoOption[];
     tecnologias: CatalogoOption[];
+    /** También con el permiso de ventas: el alta de una coordinadora de oficina pide su site. */
     sites: CatalogoSite[];
     estados: CatalogoNombrado[];
     coordinadores: CatalogoNombrado[];
@@ -666,6 +716,9 @@ export interface CatalogosVentasProps extends CatalogosPaginaProps {
   nuevaPersona: { literal: string; cargo: CargoVentas };
   coordinadores: CatalogoUnidadNegocio[];
   objetivos: CatalogoObjetivo[];
+  /** Los tramos del objetivo de ventas de las coordinadoras de oficina. */
+  objetivosOficina: CatalogoObjetivoOficina[];
+  zonasSinObjetivo: CatalogoZonaSinObjetivo[];
   objetivos_mes: CatalogoObjetivoMes[];
   semaforo: CatalogoSemaforo;
   objetivosConfig: ObjetivosConfig;

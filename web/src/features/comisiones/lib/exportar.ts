@@ -15,9 +15,10 @@
 import {
   downloadStyledWorkbook, type ExcelCell, type ExcelCellObject, type ExcelRow, type ExcelStyledSheet,
 } from '@/shared/lib/excel';
-import { CLASIFICACION, TRAMO, aBs, formatoFecha, formatoMes, totalBs } from './formato';
+import { CLASIFICACION, TRAMO, aBs, detalleCumplimiento, formatoFecha, formatoMes, origenCumplimiento, totalBs } from './formato';
 import {
-  armarNomina, motivoRecorte, rangoTramo, tramoAsesor, ventasPagadas, ventasValidadas, type GrupoSupervisor, type Nomina,
+  armarNomina, motivoRecorte, origenEstado, rangoTramo, tramoAsesor, ventasPagadas, ventasValidadas,
+  type GrupoSupervisor, type Nomina,
 } from './nomina';
 import type { CargoVentas, CondicionesComision, InformeComision, PagoComision, VentaComision } from '../types';
 
@@ -141,19 +142,19 @@ const observaciones = (nomina: Nomina, condiciones: CondicionesComision) => (p: 
   return [
     motivoRecorte(p, condiciones),
     fuera ? `+${fuera.ventas} ventas con ${fuera.donde} (incluidas)` : null,
+    p.estado_bono ? `Estado del bono: ${p.estado_bono.nombre} (${origenEstado(p.estado_bono)})` : null,
     ...p.avisos,
   ].filter(Boolean).join(' · ');
 };
 
 /**
- * Los equipos en el orden de la nómina: las unidades, las oficinas con su
- * equipo sin unidad y, al final, lo que no tiene ninguna de las dos.
+ * Los equipos en el orden de la nómina: las unidades y, al final, lo que no
+ * tiene unidad. Las oficinas no llevan equipo.
  */
 function equipos(nomina: Nomina): { titulo: string; grupos: GrupoSupervisor[] }[] {
   const aparte = nomina.unidades.filter((u) => u.id === null);
   return [
     ...nomina.unidades.filter((u) => u.id !== null).map((u) => ({ titulo: `Unidad de negocio · ${u.nombre}`, grupos: u.grupos })),
-    ...nomina.oficinas.map((o) => ({ titulo: `Coordinación de oficina · ${o.pago.nombre}`, grupos: o.grupos })),
     ...aparte.map((u) => ({ titulo: u.nombre, grupos: u.grupos })),
   ];
 }
@@ -187,13 +188,8 @@ function hojaResumen(informe: InformeComision, nomina: Nomina, tasa: number | nu
       null, null, null, null,
     ],
     [celda('Personas que cobran', etiqueta), dato(pagos.filter((p) => p.neto > 0).length, ENTERO)],
+    ...(informe.resumen.bonos_meta ? [[celda('Bonos por meta (incluidos)', etiqueta), dato(informe.resumen.bonos_meta, USD)]] : []),
     [celda('Ventas validadas', etiqueta), dato(informe.resumen.validas, ENTERO)],
-    [
-      celda('Cumplimiento general', etiqueta),
-      dato(informe.cumplimiento_general_pct, PCT),
-      celda(informe.cumplimiento_general_pct === null ? 'sin definir' : 'para quien no tiene uno propio', { textColor: COLOR.suave, columnSpan: 5 }),
-      null, null, null, null,
-    ],
     vacia(),
   ];
 
@@ -271,6 +267,14 @@ function hojaAsesores(nomina: Nomina, condiciones: CondicionesComision, tasa: nu
       },
     },
     { titulo: '$ por venta', ancho: 11, valor: (p) => p.detalle.monto_por_venta ?? null, formato: USD },
+    { titulo: 'Estado', ancho: 12, valor: (p) => p.estado_bono?.nombre ?? '' },
+    {
+      titulo: 'Bono por meta $',
+      ancho: 12,
+      valor: (p) => p.bono_meta || null,
+      formato: USD,
+      total: (f) => Math.round(sumar(f, (p) => p.bono_meta ?? 0) * 100) / 100 || null,
+    },
     ...pagoColumnas(tasa),
     { titulo: 'Observaciones', ancho: 52, valor: obs },
   ];
@@ -312,7 +316,8 @@ function hojaSupervisores(nomina: Nomina, condiciones: CondicionesComision, tasa
       formato: PCT,
       color: (p) => (p.factor_pct !== null && p.factor_pct < 100 ? COLOR.ambar : undefined),
     },
-    { titulo: 'Origen', ancho: 10, valor: (p) => (p.cumplimiento_propio === null ? 'general' : 'propio') },
+    { titulo: 'Origen', ancho: 22, valor: (p) => origenCumplimiento(p) },
+    { titulo: 'Cálculo', ancho: 48, valor: (p) => detalleCumplimiento(p) },
     ...pagoColumnas(tasa),
     { titulo: 'Observaciones', ancho: 44, valor: obs },
   ];
@@ -369,7 +374,8 @@ function hojaOficinas(nomina: Nomina, condiciones: CondicionesComision, tasa: nu
       formato: PCT,
       color: (p) => (p.factor_pct !== null && p.factor_pct < 100 ? COLOR.ambar : undefined),
     },
-    { titulo: 'Origen', ancho: 10, valor: (p) => (p.cumplimiento_propio === null ? 'general' : 'propio') },
+    { titulo: 'Origen', ancho: 22, valor: (p) => origenCumplimiento(p) },
+    { titulo: 'Cálculo', ancho: 48, valor: (p) => detalleCumplimiento(p) },
     ...pagoColumnas(tasa),
     { titulo: 'Comparte ventas con', ancho: 40, valor: (p) => comparte.get(p.persona_id) ?? '' },
     { titulo: 'Observaciones', ancho: 40, valor: obs },

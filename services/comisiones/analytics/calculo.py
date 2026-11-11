@@ -10,7 +10,9 @@
    cobrarse ya en el anterior, fuera del sistema.
 2. **Clasificacion** (`reglas.clasificar`): por su primera mensualidad —la
    primera factura con un plan, del export de facturas— y el estado de la
-   factura de la suscripcion. Se juzga con los datos de hoy, sea cual sea la
+   factura de la suscripcion. **Todo se mide al corte del periodo**: solo se
+   miran las facturas creadas hasta ese dia y solo cuenta lo pagado hasta el;
+   una factura de los meses siguientes, aunque este pagada, no rescata la venta. Se juzga con los datos de hoy, sea cual sea la
    fecha: hasta que se cierra, el informe se recalcula con lo ultimo importado.
    Por eso un periodo se congela al cerrarlo: las tablas de suscripciones y de
    facturas se reemplazan en cada importacion.
@@ -19,9 +21,10 @@
    no lo cobra nadie. El coordinador de unidad de negocio, que Odoo no tiene,
    es el del supervisor de la venta (`SupervisorUnidad`).
 4. **Pagos** (`reglas.calcular_pagos`), con el cumplimiento de los supervisores
-   y coordinadores de oficina (el general del periodo, o el propio de quien lo
-   tenga) y el crecimiento de las unidades de cada coordinador
-   de UN, que sale de Unidades de negocio del mes.
+   y coordinadores de oficina (`_cumplimientos`: el % Ventas del site que les
+   toca, o el escrito a mano), el crecimiento de las unidades de cada coordinador
+   de UN, que sale de Unidades de negocio del mes, y el estado de cada asesor
+   para su bono por meta (`_estados_asesores`).
 
 Un borrador no guarda nada: esto se ejecuta cada vez que se abre.
 """
@@ -29,6 +32,7 @@ Un borrador no guarda nada: esto se ejecuta cada vez que se abre.
 from __future__ import annotations
 
 import calendar
+import logging
 import re
 from dataclasses import asdict
 from datetime import date, timedelta
@@ -60,6 +64,8 @@ from services.comisiones.models import (
 )
 from services.subscriptions.analytics.analyzer.cleaner import parse_archivado
 from services.subscriptions.analytics.bcv import TasaNoDisponible, consultar_tasa_vigente_el
+from services.subscriptions.analytics.coordinadoras_oficina import get_coordinadoras_oficina
+from services.subscriptions.analytics.cumplimiento_sites import cumplimiento_ventas_sites
 from services.subscriptions.analytics.facturas import facturas_importadas_el, leer_facturas
 from services.subscriptions.analytics.free_plans import _is_free_tariff
 from services.subscriptions.analytics.queries import (
@@ -67,7 +73,7 @@ from services.subscriptions.analytics.queries import (
     get_business_units_data,
     get_periodos,
 )
-from services.subscriptions.models import Coordinador
+from services.subscriptions.models import Coordinador, Estado, Zona
 
 from .reglas import (
     CONTAR,
@@ -92,9 +98,12 @@ from .reglas import (
     pagada_hasta,
     primera_mensualidad,
     tramo,
+    validar_bonos_meta,
     validar_tramos_asesor,
     validar_tramos_un,
 )
+
+logger = logging.getLogger(__name__)
 
 # Las columnas del export sin las que no hay comisiones que calcular. La
 # importacion las acepta como opcionales; es aqui donde se exigen.
@@ -203,14 +212,24 @@ def corte_de(periodo: ComisionPeriodo, dia_corte: int) -> date:
 # --- Condiciones ------------------------------------------------------------------
 
 def condiciones_vigentes() -> dict[str, Any]:
-    """Las condiciones actuales, con los tramos validados, como diccionario plano."""
+    """Las condiciones actuales, con los tramos validados, como diccionario plano.
+
+    Los bonos por meta llevan el nombre de su estado, para que la copia que
+    congela un cierre se explique sola. El de un estado que ya no esta en el
+    catalogo se descarta: no hay asesor al que aplicarselo.
+    """
     c = CondicionesComision.actual()
+    estados = dict(Estado.objects.values_list("id", "nombre"))
+    bonos = [b for b in c.bonos_meta or [] if isinstance(b, dict) and b.get("estado_id") in estados]
     return {
         "monto_equipo": float(c.monto_equipo),
         "monto_directa": float(c.monto_directa),
+        "monto_equipo_oficina": float(c.monto_equipo_oficina),
+        "monto_directa_oficina": float(c.monto_directa_oficina),
         "monto_directa_un": float(c.monto_directa_un),
         "tramos_asesor": validar_tramos_asesor(c.tramos_asesor),
         "tramos_un": validar_tramos_un(c.tramos_un),
+        "bonos_meta": validar_bonos_meta(bonos, estados),
         "dia_promocional": c.dia_promocional,
         "dias_espera": c.dias_espera,
         "dia_corte": c.dia_corte,
@@ -354,7 +373,7 @@ class _Directorio:
     """El directorio de ventas, indexado para resolver literales, y la UN de cada supervisor."""
 
     def __init__(self):
-        self.personas = {p.id: p for p in PersonaVentas.objects.all()}
+        self.personas = {p.id: p for p in PersonaVentas.objects.select_related("site")}
         self.por_medio = {clave_nombre(p.medio): p for p in self.personas.values()}
         # Odoo a veces escribe a la misma persona de otra forma como supervisor.
         self.por_supervisor = {clave_nombre(p.literal_supervisor): p for p in self.personas.values()}
@@ -462,6 +481,146 @@ def _crecimientos(periodo: str, directorio: _Directorio, manuales: dict[int, flo
     return resultado
 
 
+def _sites_de_unidades(coord_un_id: int) -> list[str]:
+    """Los sites donde estan las zonas de las unidades que lleva un coordinador de UN."""
+    return sorted(set(
+        Zona.objects.filter(coordinador__persona_id=coord_un_id).values_list("site__nombre", flat=True)
+    ))
+
+
+def _cumplimientos(
+    clave: str,
+    directorio: _Directorio,
+    manuales: dict[int, float],
+) -> dict[int, dict[str, Any]]:
+    """El % de cumplimiento de cada supervisor y coordinadora de oficina, y de donde sale.
+
+    El que se aplica (`valor`) es, por orden:
+
+    1. **El escrito a mano** para esa persona (`IndicadorComision`): manda
+       siempre, igual que el crecimiento escrito de un coordinador de UN.
+    2. **El calculado**, el % Ventas del site del mes (`cumplimiento_ventas_sites`):
+       - coordinadora de oficina: el de su site (`PersonaVentas.site`);
+       - supervisor: el de los sites donde estan las zonas de su coordinador
+         de UN (`SupervisorUnidad`), **promediados** si son varios.
+    **Nada se deduce de las ventas**, a peticion del usuario: un supervisor sin
+    UN asignada no tiene calculo (antes tomaba el site de la oficina con que
+    mas vendia). No hay un general del periodo: sin calculo ni valor escrito
+    queda nulo, y el cierre lo pide. Ademas se informa, sin que pague, el
+    cumplimiento personal de una coordinadora (sus ventas como `Medio` contra
+    su objetivo de ventas, el del Sales Report).
+
+    Un mes sin analizar no tiene % de sites: todos caen al escrito.
+    """
+    try:
+        sites = cumplimiento_ventas_sites(clave)
+    except Exception:
+        logger.exception("No se pudo calcular el cumplimiento de los sites de %s", clave)
+        sites = None
+    pct_site = lambda nombre: (sites or {}).get(nombre, {}).get("pct") if nombre else None  # noqa: E731
+    personales = {}
+    if any(p.cargo == "coord_oficina" for p in directorio.personas.values()):
+        for c in get_coordinadoras_oficina(clave):
+            propias = sum(c["propias_dia"])
+            personales[c["id"]] = {
+                "ventas": propias,
+                "objetivo": c["objetivo"],
+                "pct": round(propias / c["objetivo"] * 100, 2) if c["objetivo"] else None,
+            }
+
+    def site_de(persona_id: int | None) -> dict[str, Any] | None:
+        persona = directorio.personas.get(persona_id) if persona_id else None
+        if persona is None or persona.site_id is None:
+            return None
+        nombre = persona.site.nombre
+        return {"site": nombre, "pct": pct_site(nombre)}
+
+    resultado: dict[int, dict[str, Any]] = {}
+    for pid, persona in directorio.personas.items():
+        if persona.cargo not in CARGOS_CON_CUMPLIMIENTO:
+            continue
+        fila: dict[str, Any] = {"calculado": None, "fuente_calculo": None, "sites": [], "personal": None}
+        if persona.cargo == "coord_oficina":
+            propio = site_de(pid)
+            if propio:
+                fila["sites"] = [{"site": propio["site"], "pct": propio["pct"]}]
+                if propio["pct"] is not None:
+                    fila.update(calculado=propio["pct"], fuente_calculo="site")
+            fila["personal"] = personales.get(pid)
+        else:
+            coord_un = directorio.unidad.get(pid)
+            if coord_un is not None:
+                fila["coord_un"] = directorio.nombre(coord_un)
+                fila["sites"] = [{"site": s, "pct": pct_site(s)} for s in _sites_de_unidades(coord_un)]
+                con_valor = [s["pct"] for s in fila["sites"] if s["pct"] is not None]
+                if con_valor:
+                    fila.update(calculado=round(sum(con_valor) / len(con_valor), 2), fuente_calculo="unidad")
+
+        manual = manuales.get(pid)
+        if manual is not None:
+            fila.update(valor=manual, fuente="manual")
+        elif fila["calculado"] is not None:
+            fila.update(valor=fila["calculado"], fuente=fila["fuente_calculo"])
+        else:
+            fila.update(valor=None, fuente=None)
+        resultado[pid] = fila
+    return resultado
+
+
+def _estados_asesores(directorio: _Directorio) -> dict[int, dict[str, Any]]:
+    """El estado de cada asesor para su bono por meta, y de donde sale.
+
+    El fijado a mano en el directorio (`PersonaVentas.estado_fijo`) si lo
+    tiene; si no, el de **la zona donde tiene mas clientes**: los clientes
+    distintos de todas las suscripciones en que es el `Medio`, no solo las del
+    periodo, porque un mes flojo no lo cambia de estado. Un empate se resuelve
+    por el nombre de la zona, para que no dependa del orden de la consulta. Una
+    zona fuera del catalogo no cuenta: no se sabe de que estado es.
+    """
+    asesores = {pid: p for pid, p in directorio.personas.items() if p.cargo == "asesor"}
+    if not asesores:
+        return {}
+    estados = dict(Estado.objects.values_list("id", "nombre"))
+    por_nombre = {nombre: eid for eid, nombre in estados.items()}
+    zonas = fixtures.zonas_por_nombre()
+
+    clientes: dict[int, dict[str, int]] = {}
+    df = DBConnector().query(
+        f"""
+        SELECT medio, TRIM(zona) AS zona, COUNT(DISTINCT cliente) AS clientes
+        FROM "{DB_SCHEMA}"."{TableNames.SUBSCRIPTIONS}"
+        WHERE COALESCE(TRIM(medio), '') <> '' AND COALESCE(TRIM(zona), '') <> ''
+        GROUP BY medio, TRIM(zona)
+        """
+    )
+    for fila in df.itertuples(index=False):
+        persona = directorio.por_medio.get(clave_nombre(fila.medio))
+        zona = zonas.get(str(fila.zona).strip().lower())
+        if persona is None or persona.id not in asesores or zona is None:
+            continue
+        # Dos literales de `Medio` pueden ser la misma persona: se suman.
+        por_zona = clientes.setdefault(persona.id, {})
+        por_zona[zona["name"]] = por_zona.get(zona["name"], 0) + int(fila.clientes)
+    estado_de_zona = {z["name"]: z.get("Estado") for z in zonas.values()}
+
+    resultado: dict[int, dict[str, Any]] = {}
+    for pid, persona in asesores.items():
+        if persona.estado_fijo_id in estados:
+            resultado[pid] = {
+                "id": persona.estado_fijo_id, "nombre": estados[persona.estado_fijo_id],
+                "fuente": "fijado", "zona": "", "clientes": None,
+            }
+            continue
+        por_zona = clientes.get(pid)
+        if not por_zona:
+            continue
+        zona, n = min(por_zona.items(), key=lambda z: (-z[1], z[0]))
+        estado_id = por_nombre.get(estado_de_zona.get(zona) or "")
+        if estado_id is not None:
+            resultado[pid] = {"id": estado_id, "nombre": estados[estado_id], "fuente": "zona", "zona": zona, "clientes": n}
+    return resultado
+
+
 # --- El informe ------------------------------------------------------------------------
 
 def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -535,7 +694,7 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
                 f.get("fecha_pago", ""), f.get("actualizado_el", ""),
             )
             for f in de_la_orden
-        ])
+        ], hasta=corte)
         pago_dia, pago_fuente = fecha_del_pago(mensualidad)
         gratuita = orden in gratuitas
         cancelada_el = canceladas_el.get(orden)
@@ -550,7 +709,7 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
         datos = (texto(fila.estado_factura), mensualidad, plan["name"] if plan else "", gratuita)
         estado_sub = texto(fila.estado)
         # Lo que dicen las facturas se guarda aparte: con una decision, es por que se reviso.
-        motivo_analisis = clasificar(*datos, estado_suscripcion=estado_sub, cancelada_sin_mes=sin_mes)[1]
+        motivo_analisis = clasificar(*datos, estado_suscripcion=estado_sub, cancelada_sin_mes=sin_mes, corte=corte)[1]
         if orden in pagadas:
             clasificacion, motivo = EXCLUIDA, f"Ya se pagó en {pagadas[orden]}"
             motivo_analisis = motivo
@@ -559,7 +718,7 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
         else:
             clasificacion, motivo = clasificar(
                 *datos, decidido if decidido in (CONTAR, NO_CONTAR) else None,
-                estado_suscripcion=estado_sub, cancelada_sin_mes=sin_mes,
+                estado_suscripcion=estado_sub, cancelada_sin_mes=sin_mes, corte=corte,
             )
             if parte == PROMO:
                 # Su comision es del siguiente salvo que adelantara el pago.
@@ -633,14 +792,11 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
     propios = {
         pid: float(i.cumplimiento_pct) for pid, i in indicadores.items() if i.cumplimiento_pct is not None
     }
-    general = float(periodo.cumplimiento_general_pct) if periodo.cumplimiento_general_pct is not None else None
-    cumplimientos = {
-        pid: propios.get(pid, general)
-        for pid, p in directorio.personas.items()
-        if p.cargo in CARGOS_CON_CUMPLIMIENTO and propios.get(pid, general) is not None
-    }
+    origen_cumplimiento = _cumplimientos(clave, directorio, propios)
+    cumplimientos = {pid: c["valor"] for pid, c in origen_cumplimiento.items() if c["valor"] is not None}
     manuales = {pid: float(i.crecimiento_pct) for pid, i in indicadores.items() if i.crecimiento_pct is not None}
     crecimientos = _crecimientos(clave, directorio, manuales)
+    estados_asesor = _estados_asesores(directorio)
 
     validas = [v for v in ventas if v["clasificacion"] == VALIDA]
     pagos = calcular_pagos(
@@ -656,6 +812,7 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
         condiciones,
         cumplimientos,
         {pid: c["valor"] for pid, c in crecimientos.items()},
+        {pid: e["id"] for pid, e in estados_asesor.items()},
     )
 
     filas_pago = []
@@ -668,10 +825,14 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
             "medio": persona.medio if persona else "",
             "cumplimiento_pct": cumplimientos.get(pago.persona_id),
             "cumplimiento_propio": propios.get(pago.persona_id),
+            # De donde sale el % aplicado y lo que se calculo, aunque no se use.
+            "cumplimiento": origen_cumplimiento.get(pago.persona_id),
             "crecimiento_pct": crecimiento.get("valor"),
             "crecimiento_calculado": crecimiento.get("calculado"),
             "crecimiento_fuente": crecimiento.get("fuente"),
             "unidades": crecimiento.get("unidades", []),
+            # El estado con que se le aplico el bono por meta; nulo si no es asesor o no se supo.
+            "estado_bono": estados_asesor.get(pago.persona_id),
         })
     filas_pago.sort(key=lambda f: (f["cargo"], f["nombre"]))
 
@@ -694,7 +855,6 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
         "calculo_desde": calculo_desde.isoformat(),
         "antes_de_tiempo": hoy < calculo_desde,
         "facturas_importadas_el": importadas_el.isoformat(),
-        "cumplimiento_general_pct": general,
         # Va dentro del informe para que el cierre la congele con el resto.
         "tasa_conatel": tasa_conatel(periodo),
         "resumen": {
@@ -717,6 +877,7 @@ def construir_informe(periodo: ComisionPeriodo) -> tuple[dict[str, Any], list[di
             "promo_por_confirmar": sum(1 for v in ventas if v["por_confirmar"]),
             "promo_anterior_revisar": sum(1 for v in ventas if v["revisar_promo"]),
             "manuales": sum(1 for v in ventas if v["manual"]),
+            "bonos_meta": round(sum(p["bono_meta"] for p in filas_pago), 2),
             "total": round(sum(p["neto"] for p in filas_pago), 2),
         },
         "pagos": filas_pago,
@@ -773,8 +934,15 @@ def _equipos(ventas: list[dict[str, Any]], directorio: _Directorio) -> dict[str,
     ids = {i for clave in filas for i in clave if i is not None}
     return {
         "equipos": list(filas.values()),
+        # `coord_un_id`: la UN asignada al supervisor en Comisiones › Supervisores
+        # (nula sin asignar). La nomina lo coloca solo por ella, sin deducirla.
         "personas": {
-            str(i): {"nombre": directorio.nombre(i), "cargo": directorio.cargo(i)} for i in sorted(ids)
+            str(i): {
+                "nombre": directorio.nombre(i),
+                "cargo": directorio.cargo(i),
+                "coord_un_id": directorio.unidad.get(i) if directorio.cargo(i) == "supervisor" else None,
+            }
+            for i in sorted(ids)
         },
     }
 
@@ -802,7 +970,10 @@ def _pendientes_cierre(
         if p["cargo"] in CARGOS_CON_CUMPLIMIENTO and p["cumplimiento_pct"] is None and p["bruto"]
     ]
     if sin_cumplimiento:
-        pendientes.append("Cumplimiento sin definir (escribe el general): " + ", ".join(sin_cumplimiento))
+        pendientes.append(
+            "Cumplimiento sin definir (sin site ni unidad con % calculado: escríbelo en Indicadores): "
+            + ", ".join(sin_cumplimiento)
+        )
     sin_crecimiento = [
         p["nombre"] for p in pagos
         if p["cargo"] == "coord_un" and p["crecimiento_pct"] is None and p["ventas_equipo"]

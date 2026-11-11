@@ -32,9 +32,11 @@ from inertia import render as render_inertia
 from netowl_web.ratelimit import ip_cliente, usuario_login
 from services.auditoria.models import RegistroAuditoria
 from services.auditoria.registro import registrar
+from services.subscriptions.models import Coordinador
 
 from .decorators import permission_required, resolve_landing_url
 from .models import PERMISSION_FIELDS, PermissionGroup, Profile
+from .unidades import AlcanceUnidades, alcance_de, lista_de
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +133,12 @@ def puede_actuar_sobre(actor, objetivo) -> bool:
     if objetivo.is_superuser:
         return False
     propios = matriz_efectiva(actor)
-    return all(propios[field] for field, valor in matriz_efectiva(objetivo).items() if valor)
+    if not all(propios[field] for field, valor in matriz_efectiva(objetivo).items() if valor):
+        return False
+    # Lo mismo con las unidades de negocio: sin verlas todas, solo una cuenta
+    # cuyas unidades sean un subconjunto de las propias.
+    alcance = alcance_de(actor)
+    return alcance is None or alcance.cubre(alcance_de(objetivo))
 
 
 def respuesta_sin_rango() -> JsonResponse:
@@ -145,6 +152,66 @@ def respuesta_sin_rango() -> JsonResponse:
         },
         status=403,
     )
+
+
+def leer_unidades(data) -> AlcanceUnidades:
+    """La lista de unidades de negocio del usuario que viene en el payload.
+
+    Llegan en `unidades: {ids, rf}`. Como la matriz, lo ausente vale vacio, y
+    un id que no esta en el catalogo se descarta. Se lee tambien con grupo o
+    con el interruptor de todas: la lista es del usuario y se conserva aunque
+    no rija.
+    """
+    crudo = data.get("unidades") or {}
+    if not isinstance(crudo, dict):
+        crudo = {}
+    pedidos = {i for i in (leer_id(v) for v in crudo.get("ids") or []) if i is not None}
+    ids = frozenset(Coordinador.objects.filter(id__in=pedidos).values_list('id', flat=True))
+    return AlcanceUnidades(ids=ids, rf=bool(crudo.get("rf")))
+
+
+def unidades_fuera_de_alcance(actor, nueva: AlcanceUnidades, previa: AlcanceUnidades) -> list[str]:
+    """Las unidades que la lista `nueva` anade a `previa` y que `actor` no ve.
+
+    El mismo techo que `permisos_fuera_de_alcance`, para la lista de unidades.
+    Se comparan las listas guardadas, rijan o no: una unidad escrita en la
+    lista de alguien con el interruptor de todas volveria a regir el dia que se
+    lo quitaran. Abrirlas todas es el permiso `can_view_all_business_units`, y
+    lo comprueba aquella.
+    """
+    propio = alcance_de(actor)
+    if propio is None:
+        return []
+    nuevas = nueva.ids - previa.ids - propio.ids
+    fuera = sorted(Coordinador.objects.filter(id__in=nuevas).values_list('nombre', flat=True))
+    if nueva.rf and not previa.rf and not propio.rf:
+        fuera.append("RF")
+    return fuera
+
+
+def respuesta_unidades_fuera(nombres: list[str]) -> JsonResponse:
+    """403 que nombra las unidades que se intentaron conceder sin verlas."""
+    return JsonResponse(
+        {
+            "status": "error",
+            "message": "No puedes conceder unidades de negocio que tú no ves: " + ", ".join(nombres) + ".",
+        },
+        status=403,
+    )
+
+
+def guardar_unidades(profile: Profile, lista: AlcanceUnidades) -> None:
+    """Escribe la lista de unidades de un perfil ya guardado."""
+    profile.unidad_rf = lista.rf
+    profile.save(update_fields=['unidad_rf'])
+    profile.unidades_negocio.set(lista.ids)
+
+
+def serialize_unidades(profile: Profile | None) -> dict:
+    """La lista de unidades de un perfil, lista para React."""
+    if profile is None:
+        return {"ids": [], "rf": False}
+    return {"ids": [c.id for c in profile.unidades_negocio.all()], "rf": profile.unidad_rf}
 
 
 def serialize_permissions(target):
@@ -308,7 +375,12 @@ def user_management_view(request):
     `puede_actuar_sobre`). La interfaz esconde las acciones de las que no; el
     servidor las rechaza igual.
     """
-    users = User.objects.all().select_related('profile', 'profile__group').order_by('username')
+    users = (
+        User.objects.all()
+        .select_related('profile', 'profile__group')
+        .prefetch_related('profile__unidades_negocio')
+        .order_by('username')
+    )
     groups = PermissionGroup.objects.all().order_by('name')
 
     users_data = []
@@ -323,6 +395,7 @@ def user_management_view(request):
             "group_id": prof.group_id if prof else None,
             "group_name": prof.group.name if (prof and prof.group) else None,
             "permissions": serialize_permissions(prof),
+            "unidades": serialize_unidades(prof),
             "editable": u.id != request.user.id and puede_actuar_sobre(request.user, u),
         })
 
@@ -347,7 +420,15 @@ def user_management_view(request):
         "section": "management",
         # Lo que puede conceder quien mira: el editor apaga el resto.
         "concedibles": matriz_efectiva(request.user),
+        # El catalogo de unidades de negocio, y cuales puede conceder quien
+        # mira (null: todas).
+        "unidadesNegocio": list(Coordinador.objects.order_by('nombre').values('id', 'nombre')),
+        "unidadesConcedibles": _alcance_para_react(alcance_de(request.user)),
     })
+
+
+def _alcance_para_react(alcance: AlcanceUnidades | None) -> dict | None:
+    return None if alcance is None else {"ids": sorted(alcance.ids), "rf": alcance.rf}
 
 
 @login_required
@@ -382,9 +463,14 @@ def api_create_user(request):
             matriz = matriz_de(grp)
         else:
             matriz = leer_matriz(data)
+        # La lista de unidades es del usuario: se lee tambien con grupo.
+        unidades = leer_unidades(data)
         fuera = permisos_fuera_de_alcance(request.user, matriz)
         if fuera:
             return respuesta_fuera_de_alcance(fuera)
+        fuera = unidades_fuera_de_alcance(request.user, unidades, AlcanceUnidades(frozenset(), False))
+        if fuera:
+            return respuesta_unidades_fuera(fuera)
 
         motivo = validar_clave(pas, User(username=usr))
         if motivo:
@@ -397,6 +483,7 @@ def api_create_user(request):
             profile.group = grp
             apply_permissions(profile, matriz)
             profile.save()
+            guardar_unidades(profile, unidades)
         logger.info("Cuenta creada: %r por %r", usr, request.user.username)
         return JsonResponse({"status": "success", "message": f"Usuario '{usr}' creado con éxito."})
     except Exception:
@@ -442,6 +529,7 @@ def api_update_user_permissions(request):
             return error
         profile = user.profile
         previa = matriz_efectiva(user)
+        previas_unidades = lista_de(profile)
 
         rol = data.get("role", profile.role)
         if rol not in dict(Profile.ROLE_CHOICES):
@@ -456,15 +544,22 @@ def api_update_user_permissions(request):
             nueva = matriz_de(grp)
         else:
             nueva = leer_matriz(data)
+        # La lista de unidades es del usuario: se lee tambien con grupo.
+        unidades = leer_unidades(data)
 
         fuera = permisos_fuera_de_alcance(request.user, nueva, previa)
         if fuera:
             return respuesta_fuera_de_alcance(fuera)
+        fuera = unidades_fuera_de_alcance(request.user, unidades, previas_unidades)
+        if fuera:
+            return respuesta_unidades_fuera(fuera)
 
         profile.role = rol
         profile.group = grp
         apply_permissions(profile, nueva)
-        profile.save()
+        with transaction.atomic():
+            profile.save()
+            guardar_unidades(profile, unidades)
         logger.info("Permisos actualizados de %r por %r", user.username, request.user.username)
         return JsonResponse({"status": "success", "message": f"Permisos de '{user.username}' actualizados."})
     except Exception:
