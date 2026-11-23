@@ -127,6 +127,7 @@ Concretely, these already exist — do not re-inline them:
 | Segmented view switch | `ToggleGroup` |
 | On/off boolean, labelled | `Switch` |
 | Filter capsule (label cap + control) | `FilterField` |
+| Year of a dashboard | `YearSelector` |
 | Sortable/searchable/filterable table | `DataTable` |
 | Download button (any file) | `ExportButton` |
 

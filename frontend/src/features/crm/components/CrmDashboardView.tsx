@@ -1,4 +1,4 @@
-/** Portada de CRM: tarjetas, tendencias y salud por etapa. */
+/** Portada de CRM del año elegido: tarjetas, tendencias y salud por etapa. */
 
 import { READONLY_TABLE, READONLY_TABLE_BODY, READONLY_TABLE_HEAD_STICKY } from '@/shared/ui/data/tableClasses';
 import {
@@ -6,6 +6,7 @@ import {
   Clock, AlertTriangle, Layers, BarChart2, Timer,
 } from 'lucide-react';
 import {
+  ActionBar,
   EquidistantTimeline,
   MetricCard,
   Modal,
@@ -15,6 +16,7 @@ import {
   SparklineCard,
   METRIC_CHART,
   usePagination,
+  YearSelector,
 } from '@/shared/ui';
 import { LineChart } from '@/shared/charts';
 import { formatInteger, formatPeriodLabel } from '@/shared/utils';
@@ -26,6 +28,9 @@ interface CrmDashboardViewProps {
 
 export function CrmDashboardView({ data }: CrmDashboardViewProps) {
   const {
+    years,
+    year,
+    changeYear,
     history,
     stats,
     trendCards,
@@ -41,6 +46,11 @@ export function CrmDashboardView({ data }: CrmDashboardViewProps) {
 
   return (
     <>
+      <ActionBar>
+        <YearSelector value={year} options={years} onChange={changeYear} />
+        <span className="text-xs font-bold text-slate-400">Promedio mensual de los {history.length} meses calculados del año</span>
+      </ActionBar>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         <MetricCard label="Total Oportunidades" value={formatInteger(stats.total_opportunities)} color="slate" subValue="Promedio mensual" icon={<Users className="w-4 h-4 text-slate-300" />} />
         <MetricCard label="Tasa Instalados" value={`${stats.pct_installation}%`} color="green" subValue="Ganados / Creados" icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />} />
@@ -119,7 +129,7 @@ export function CrmDashboardView({ data }: CrmDashboardViewProps) {
         <NeonContainer
           theme="green"
           title="Efectividad por Etapa (Health Cards)"
-          subtitle="Rendimiento del Embudo"
+          subtitle={`Rendimiento del embudo · último mes de ${year}`}
           icon={<Layers className="w-5 h-5" />}
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1 items-stretch">

@@ -155,6 +155,8 @@ export interface SupportDashboardProps {
     by_work_group?: Record<string, SupportMetrics>;
     trend_history?: SupportHistoryRow[];
   };
+  years: string[];
+  year: string;
   /** Los tickets abiertos ahora; `null` sin el permiso o sin logs analizados. */
   open?: OpenTickets | null;
 }

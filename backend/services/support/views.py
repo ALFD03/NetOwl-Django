@@ -13,6 +13,7 @@ from services.config.periods import (
     sees_all_periods,
     visible_period,
     visible_periods,
+    visible_year,
 )
 from services.support.analytics.day_metrics import get_support_day_payload, get_support_day_series
 from services.support.analytics.flow import get_open_tickets
@@ -28,21 +29,12 @@ from services.support.api_keys import SUPPORT_KEYS
 PERIOD_DENIED = "Acceso denegado. Solo puedes ver el último periodo evaluado."
 
 
-def _metric_totals(request) -> dict:
-    """El global, o solo el último periodo si la cuenta no ve todos."""
-    if sees_all_periods(request):
-        return get_support_metric_totals()
-    period = visible_period(request, None, get_support_periods)
-    if not period:
-        return {"periodos_evaluados": 0, "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": []}
-    return get_support_metric_totals(only=period)
-
-
 @endpoint(perms=["can_view_support", "can_view_support_dashboard"], require_all=True, keys=SUPPORT_KEYS)
 def dashboard(request):
-    """El promedio de los periodos evaluados y, con su permiso, los tickets abiertos hoy."""
+    """El promedio del año `?year=` (o del más reciente) y, con su permiso, los tickets abiertos hoy."""
+    years, year, periods = visible_year(request, get_support_periods(), request.GET.get("year"))
     open_tickets = get_open_tickets() if has_permission(request.user, "can_view_support_open") else None
-    return {"metrics": _metric_totals(request), "abiertos": open_tickets}
+    return {"metrics": get_support_metric_totals(periods), "years": years, "year": year, "abiertos": open_tickets}
 
 
 def _previous_series(request, month: str) -> dict:

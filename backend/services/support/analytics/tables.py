@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from core.config import TableNames
-from core.tables import INT32, JSON, NUMERIC, SERIAL, TEXT, TIMESTAMP, Table, register
+from core.tables import JSON, NUMERIC, SERIAL, TEXT, TIMESTAMP, Table, register
 
 TICKETS = Table(
     TableNames.SUPPORT_TICKETS,
@@ -48,20 +48,11 @@ DIMENSION_HISTORY = Table(
     indexes=(("periodo_reporte", "dimension"),),
     defaults={"updated_at": "now()"},
 )
-GLOBAL_METRICS = Table(
-    TableNames.SUPPORT_GLOBAL_METRICS,
-    {
-        "id": INT32, "resumen_global": JSON, "por_grupo_trabajo": JSON, "periodos_evaluados": INT32,
-        "updated_at": TIMESTAMP,
-    },
-    primary_key=("id",),
-    defaults={"id": "1", "periodos_evaluados": "0", "updated_at": "now()"},
-)
 DAY_METRICS = Table(
     TableNames.SUPPORT_DAY_METRICS,
     {"periodo_reporte": TEXT, **{f"dia{d}": JSON for d in range(1, 32)}},
     unique=("periodo_reporte",),
 )
 
-ALL = (TICKETS, TICKET_LOGS, CLOSE_HISTORY, GLOBAL_METRICS, DIMENSION_HISTORY, DAY_METRICS)
+ALL = (TICKETS, TICKET_LOGS, CLOSE_HISTORY, DIMENSION_HISTORY, DAY_METRICS)
 register(*ALL)

@@ -3,7 +3,7 @@
 Un modulo por familia, y `core` los compone en el bloque que se persiste.
 """
 
-from .core import average_closes, compute_crm_metrics_for_period
+from .core import compute_crm_metrics_for_period
 from .effectiveness import attribute_lost, compute_effectiveness
 from .probability import (
     compute_lost_distribution,
@@ -28,5 +28,4 @@ __all__ = [
     "compute_stage8_distribution",
     "compute_stage8_probability",
     "compute_crm_metrics_for_period",
-    "average_closes",
 ]

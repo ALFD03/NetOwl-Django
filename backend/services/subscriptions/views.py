@@ -13,6 +13,7 @@ from services.config.periods import (
     sees_all_periods,
     visible_period,
     visible_periods,
+    visible_year,
 )
 from services.config.units import unit_scope
 from services.imports.jobs import launch_analysis
@@ -30,6 +31,7 @@ from services.subscriptions.analytics import (
     get_targets_config,
     get_zones_config,
     restrict_units,
+    year_summary,
 )
 from services.subscriptions.analytics.lifetime import (
     get_lifetime_detail,
@@ -57,12 +59,19 @@ def _visible_selector(request, data: dict) -> dict:
 
 @endpoint(perms=["can_view_subscriptions", "can_view_subs_dashboard"], require_all=True, keys=SUBS_KEYS)
 def dashboard(request):
-    """Los cierres de todos los periodos visibles y sus zonas."""
-    periods = clamp_requested(request, None, get_periods)
-    closings = get_churn_close(periods) if periods != [] else []
-    dims = get_dimensions(periods) if periods != [] else []
+    """Los cierres visibles del año `?year=` (o del más reciente), su resumen anual y sus zonas."""
+    years, year, periods = visible_year(request, get_periods(), request.GET.get("year"))
+    closings = get_churn_close(periods) if periods else []
+    dims = get_dimensions(periods) if periods else []
     zones = [zone for period in dims for zone in period.get("dimensiones", {}).get("zona", [])]
-    return {"closings": closings, "dimensiones": {"zona": zones}, "objetivos": get_targets_config()}
+    return {
+        "years": years,
+        "year": year,
+        "closings": closings,
+        "resumen_anual": year_summary(closings),
+        "dimensiones": {"zona": zones},
+        "objetivos": get_targets_config(),
+    }
 
 
 def _day_metrics_with_previous(request, month: str) -> dict:

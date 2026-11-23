@@ -63,7 +63,6 @@ class TableNames:
     CRM_CLIENTS = "crm_clients"
     CRM_LOGS = "crm_logs"
     CRM_CLOSE_HISTORY = "crm_cierre_historico"
-    CRM_GLOBAL_METRICS = "crm_metricas_globales"
     CRM_DIMENSIONS_HISTORICAL = "crm_dimensiones_historico"
     CRM_DAY_METRICS = "crm_day_metrics"
     ANALYZER_ACTIVE_AT_CLOSE = "analyzer_activos_cierre"
@@ -86,7 +85,6 @@ class TableNames:
     # Una fila por linea de factura; la reemplaza entera la importacion de facturas.
     SUBSCRIPTIONS_INVOICES = "subscriptions-facturas"
     SUPPORT_TICKETS = "support_tickets"
-    SUPPORT_GLOBAL_METRICS = "support_metricas_globales"
     SUPPORT_DIMENSIONS_HISTORICAL = "support_dimensiones_historico"
     SUPPORT_CLOSE_HISTORY = "support_cierre_historico"
     SUPPORT_DAY_METRICS = "support_day_metrics"

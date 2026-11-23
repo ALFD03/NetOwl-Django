@@ -60,9 +60,8 @@ se aplica en el servidor, no solo en el selector:
   `?period=` antiguo se sustituye por el permitido (`visible_period`).
 - Los endpoints JSON de un periodo concreto (detalle de resultados, dimensiones, drill-down, cortes diarios,
   tickets, detalle de lifetime) responden 403 si se pide otro (`period_denied`, `month_denied`).
-- Los dashboards de CRM y Soporte, que promedian todos los periodos, se construyen con el último y nada más,
-  con las mismas funciones de promedio que el análisis (`crm.analytics.metrics.average_closes`,
-  `support.analytics.metrics.average_blocks`), para que la forma del bloque no cambie.
+- Los dashboards van por año (`visible_year`): la lista de años sale de los periodos visibles, así que
+  sin el permiso hay un solo año con un solo mes, el último calculado.
 - El reporte ETA y Comisiones no se restringen: son de quien administra, no de lectura.
 
 ### Unidades de negocio por cuenta (`services/config/units.py`)

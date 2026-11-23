@@ -4,6 +4,7 @@ import type { ChartData, ChartOptions, TooltipItem } from 'chart.js';
 import { CHART_CHROME, SURFACE } from '@/shared/constants/theme';
 import { METRIC_CHART, type MetricColor } from '@/shared/ui';
 import { formatInteger, formatPeriodLabel, toNumber } from '@/shared/utils';
+import { useVisit } from '@/shared/page/PageData';
 import {
   ASSIGNMENT,
   CLOSE_TOTAL,
@@ -65,15 +66,17 @@ const TREND_DEFS: Array<{
   { id: 'assignment', title: 'Asignación (h)', statKey: `time_mean_${ASSIGNMENT}_hours`, rateKey: `time_mean_${ASSIGNMENT}_hours`, countKey: `time_mean_${ASSIGNMENT}_hours`, unitLabel: 'Horas Creación → Asignación', unit: 'horas', color: 'slate' },
 ];
 
-export function useSupportDashboard({ metrics = {} }: SupportDashboardProps) {
+export function useSupportDashboard({ metrics = {}, years, year }: SupportDashboardProps) {
+  const visit = useVisit();
+  const changeYear = (next: string) => visit({ year: next });
   const history = useMemo(() => metrics.trend_history ?? [], [metrics]);
   const summary = useMemo(() => metrics.global_summary ?? {}, [metrics]);
   const groups = useMemo(() => metrics.by_work_group ?? {}, [metrics]);
   const [selectedTrend, setSelectedTrend] = useState<SupportTrendCard | null>(null);
 
   /**
-   * The headline figures are the analyzer's own cross-period average, which
-   * already excludes the periods where a measure had no measurable sample.
+   * The headline figures are the server's average over the year's months,
+   * which already excludes the months where a measure had no measurable sample.
    * Re-averaging the raw history here would put those zeros back in, so the
    * history is only used as a fallback when the average has not been stored.
    */
@@ -205,6 +208,9 @@ export function useSupportDashboard({ metrics = {} }: SupportDashboardProps) {
   }, [selectedTrend]);
 
   return {
+    years,
+    year,
+    changeYear,
     evaluatedPeriods: metrics.evaluated_periods ?? history.length,
     history,
     stats,

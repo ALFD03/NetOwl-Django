@@ -119,6 +119,22 @@ def get_dimensions(
         logger.exception("Error getting churn dimensiones")
         return []
 
+def get_cohort_loss(first: str, last: str) -> tuple[int, int]:
+    """Los activos al cierre de `first` y cuántos de ellos no están activos al cierre de `last`."""
+    db = DBConnector()
+    table = f"{DB_SCHEMA}.{TableNames.ANALYZER_ACTIVE_AT_CLOSE}"
+    try:
+        df = db.query(f"""
+            SELECT count(*) AS cohort, count(*) FILTER (WHERE b.orden IS NULL) AS lost
+            FROM (SELECT DISTINCT orden FROM {table} WHERE periodo_reporte = %s) a
+            LEFT JOIN (SELECT DISTINCT orden FROM {table} WHERE periodo_reporte = %s) b USING (orden)
+        """, params=[first, last])
+        return int(df.iloc[0]["cohort"]), int(df.iloc[0]["lost"])
+    except Exception:
+        logger.exception("Error getting cohort loss")
+        return 0, 0
+
+
 def get_periods() -> list[str]:
     """Las etiquetas de periodo que tienen cierre calculado."""
     db = DBConnector()

@@ -1,4 +1,4 @@
-/** Estado y series del dashboard de CRM: tarjetas, tendencias y salud por etapa. */
+/** Estado y series del dashboard de CRM para el año elegido: tarjetas, tendencias y salud por etapa. */
 
 import { CHART_CHROME, SURFACE } from '@/shared/constants/theme';
 import { useMemo, useState } from 'react';
@@ -6,6 +6,7 @@ import type { ChartData, ChartOptions, TooltipItem } from 'chart.js';
 import { METRIC_CHART, type MetricColor } from '@/shared/ui';
 import { buildHealthCards } from '@/features/crm/lib/crmEffectiveness';
 import { formatInteger, formatPeriodLabel } from '@/shared/utils';
+import { useVisit } from '@/shared/page/PageData';
 import type {
   CrmDashboardProps,
   CrmGlobalStats,
@@ -67,7 +68,9 @@ const TREND_DEFS: Array<{
   { id: 'devueltos', title: 'Prospectos Devueltos (E8)', valueKey: 'pct_returned_e8', rateKey: 'pct_returned_e8', countKey: 'count_returned_e8', unitLabel: 'Transiciones a Etapa 8', color: 'yellow' },
 ];
 
-export function useCrmDashboard({ metrics = {} }: CrmDashboardProps) {
+export function useCrmDashboard({ metrics = {}, years, year }: CrmDashboardProps) {
+  const visit = useVisit();
+  const changeYear = (next: string) => visit({ year: next });
   const history = useMemo(() => metrics.trend_history ?? [], [metrics]);
   const effectiveness = useMemo(() => metrics.effectiveness ?? [], [metrics]);
   const [selectedTrend, setSelectedTrend] = useState<CrmTrendCard | null>(null);
@@ -186,6 +189,9 @@ export function useCrmDashboard({ metrics = {} }: CrmDashboardProps) {
   }, [selectedTrend]);
 
   return {
+    years,
+    year,
+    changeYear,
     history,
     stats,
     trendCards,

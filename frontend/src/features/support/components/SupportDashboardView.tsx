@@ -1,5 +1,5 @@
 /**
- * Portada de soporte: el promedio de todos los periodos evaluados.
+ * Portada de soporte: el promedio de los meses evaluados del año elegido.
  *
  * Va por secciones con un índice arriba: volumen y cierre, tiempos, los tickets
  * abiertos ahora y las tendencias por grupo. Los abiertos tienen su propio
@@ -33,6 +33,7 @@ import {
 
 import { LineChart } from '@/shared/charts';
 import {
+  ActionBar,
   EmptyState,
   EquidistantTimeline,
   MetricCard,
@@ -42,7 +43,8 @@ import {
   Pagination,
   SparklineCard,
   METRIC_CHART,
-  usePagination } from '@/shared/ui';
+  usePagination,
+  YearSelector } from '@/shared/ui';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { usePermissions } from '@/shared/hooks/usePermissions';
 import {
@@ -84,6 +86,9 @@ export function SupportDashboardView({ data, open = null }: SupportDashboardView
   const showOpen = can(PERMISSIONS.VIEW_SUPPORT_OPEN);
 
   const {
+    years,
+    year,
+    changeYear,
     evaluatedPeriods,
     history,
     stats,
@@ -96,7 +101,7 @@ export function SupportDashboardView({ data, open = null }: SupportDashboardView
   } = data;
 
   const chartColor = selectedTrend ? METRIC_CHART[selectedTrend.color].line : undefined;
-  const periodsLabel = `${evaluatedPeriods} periodos evaluados`;
+  const periodsLabel = `${evaluatedPeriods} ${evaluatedPeriods === 1 ? 'mes evaluado' : 'meses evaluados'} de ${year}`;
   const pagination = usePagination(history);
 
   const closeTotal = distribution(stats, CLOSE_TOTAL);
@@ -112,6 +117,9 @@ export function SupportDashboardView({ data, open = null }: SupportDashboardView
 
   return (
     <div className="space-y-10">
+      <ActionBar className="mb-0">
+        <YearSelector value={year} options={years} onChange={changeYear} />
+      </ActionBar>
       <SectionsNav sections={sections} />
 
       <Section

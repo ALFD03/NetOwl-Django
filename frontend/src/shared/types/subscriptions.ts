@@ -200,8 +200,33 @@ export interface ZoneData {
   growth: number;
 }
 
+/**
+ * El rendimiento del año: la base al inicio de su mes más antiguo, la final de
+ * su último mes, los nuevos sumados, la media del churn bruto mensual y el
+ * churn de la cohorte (`services/subscriptions/analytics/year.py`).
+ */
+export interface YearSummary {
+  months: number;
+  since: string;
+  until: string;
+  active_start: number;
+  active_end: number;
+  new_in_month: number;
+  growth: number;
+  avg_gross_churn_pct: number;
+  /** Activos al cierre del mes más antiguo del año. */
+  cohort: number;
+  /** De esa cohorte, los que no están activos al cierre del último mes. */
+  cohort_lost: number;
+  cohort_churn_pct: number;
+}
+
 export interface SubscriptionDashboardProps {
+  years: string[];
+  year: string;
   closings: PeriodData[];
+  /** `null` cuando el año no tiene cierres. */
+  year_summary: YearSummary | null;
   dimensions?: Record<string, ZoneData[]>;
 }
 

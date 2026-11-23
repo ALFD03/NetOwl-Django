@@ -53,12 +53,6 @@ CLOSE_HISTORY = Table(
     unique=("periodo_reporte",),
     defaults={"updated_at": "now()"},
 )
-GLOBAL_METRICS = Table(
-    TableNames.CRM_GLOBAL_METRICS,
-    {"id": INT32, "resumen_global": JSON, "tiempo_por_etapa": JSON, "efectividad": JSON, "updated_at": TIMESTAMP},
-    primary_key=("id",),
-    defaults={"id": "1", "updated_at": "now()"},
-)
 DIMENSION_HISTORY = Table(
     TableNames.CRM_DIMENSIONS_HISTORICAL,
     {
@@ -75,5 +69,5 @@ DAY_METRICS = Table(
     unique=("periodo_reporte",),
 )
 
-ALL = (CLIENTS, LOGS, CLOSE_HISTORY, GLOBAL_METRICS, DIMENSION_HISTORY, DAY_METRICS)
+ALL = (CLIENTS, LOGS, CLOSE_HISTORY, DIMENSION_HISTORY, DAY_METRICS)
 register(*ALL)

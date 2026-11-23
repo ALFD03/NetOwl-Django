@@ -10,7 +10,7 @@ services/support/analytics/
 ├── cohorts.py     Qué tickets entran en un periodo y cómo se clasifican
 ├── metrics.py     El bloque de métricas de una cohorte (función pura)
 ├── dimensions.py  Persistencia del corte dimensional
-├── analyzer.py    run_support_analysis() y el promedio global
+├── analyzer.py    run_support_analysis()
 └── queries.py     Lectura, drill-down al vuelo e incidencia por zona
 ```
 
@@ -236,9 +236,6 @@ una de las cientos de sub-cohortes de un corte.
      Solo cuando se pidió un mes concreto: en una corrida global los cierres se
      recalculan todos, pero recorrer 31 días por cada mes del histórico no es lo
      que nadie espera de ese botón.
-5. **Recalcula el promedio acumulado sobre TODO lo que hay en
-   `support_cierre_historico`**, no solo sobre los periodos recién procesados:
-   analizar un mes suelto no debe borrar el histórico del dashboard de empresa.
 
 `average_blocks` promedia los bloques: los **volúmenes** quedan como promedio
 mensual y las **tasas** como promedio simple de las tasas de cada periodo —no
@@ -256,7 +253,7 @@ de ticket.
 |---|---|
 | `get_support_periods()` | Los periodos con cierre |
 | `get_support_close_history(periodos)` | El histórico con las métricas del JSONB **ya aplanadas**: las tablas y las sparklines leen los escalares por nombre, y el JSONB es un detalle de almacenamiento |
-| `get_support_metric_totals()` | El dashboard de empresa: promedio de todos los periodos más su serie |
+| `get_support_metric_totals(periodos)` | El dashboard de empresa del año: `average_blocks` de sus cierres, el de cada grupo (de sus filas `grupo_trabajo`) y la serie |
 | `get_support_dimension_metrics(periodo)` | Las filas dimensionales persistidas |
 | `get_support_analytics_structured(periodo)` | **Todo lo que la vista de periodo necesita en una sola carga** |
 | `get_support_breakdown(periodo, dimension, valor, grupo)` | El drill-down de un valor: sus tipos, razones y soluciones, calculado al vuelo |
