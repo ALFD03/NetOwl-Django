@@ -17,10 +17,17 @@ El módulo mide instalaciones y asistencias técnicas por mes. Cada actividad ti
 - La duración total abarca creación a cierre en Hecho. El intervalo de gestión abarca asignación a último cambio de etapa conocido en el corte. La espera toma Asignado, la gestión de cuadrilla toma En Progreso y la gestión GPI suma En Progreso y Por facturar. Las tres últimas medidas y el desglose por etapa leen **Tiempo del estado** en segundos.
 - Los tiempos de etapa de tareas aún abiertas en un corte histórico requieren una observación disponible antes del corte. Los tiempos de las tareas cerradas usan el acumulado que declara Odoo. El informe presenta horas corridas, tamaño de muestra, promedio, mediana, P25, P75, mínimo, máximo, desviación poblacional y porcentaje de observaciones por encima del promedio.
 
+## Dashboard histórico
+
+El Dashboard abre todos los cortes visibles. El selector puede restringir el informe a un mes. Los indicadores y las tasas usan la suma de las tareas por corte. Una tarea pendiente puede aparecer en varios meses. La composición usa como denominador las instalaciones finalizadas y las cancelaciones. Cada segmento de la dona representa las tareas finalizadas en una zona. Su tasa se calcula sobre todas las tareas de esa zona.
+
+Los análisis guardan las muestras de finalización y de etapa para calcular los percentiles del conjunto. Un periodo calculado con la versión anterior sigue mostrando sus estadísticas mensuales. Para consolidar las duraciones de varios periodos anteriores, se ejecuta otra vez el análisis de esos meses desde Importaciones.
+
 ## Rutas
 
 | Ruta | Permiso |
 | --- | --- |
+| `GET /api/project/dashboard/history/?period=YYYY-MM` | Dashboard histórico. `can_view_project`, con periodos limitados por `can_view_all_periods` |
 | `GET /api/project/dashboard/?period=YYYY-MM` | `can_view_project`, con el histórico sujeto a `can_view_all_periods` |
 | `GET /api/project/catalog/` y `POST /api/project/catalog/{stages,tags}/` | `can_manage_project_catalog` |
 | `GET /api/imports/project/` | `can_view_imports` y `can_view_imports_project` |

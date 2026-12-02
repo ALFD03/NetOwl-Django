@@ -153,6 +153,13 @@ def analyze_tasks(tasks, stages, start, cutoff, geography, rules):
     }
     return {
         "summary": _summary(tasks, stages),
+        "duration_samples": {
+            "completion": tasks["completion_hours"].dropna().tolist(),
+            "stages": {
+                str(stage.external_id): tasks[f"stage_{stage.external_id}"].dropna().tolist()
+                for stage in stages
+            },
+        },
         "dimensions": dimensions,
         "cancellation_reasons": {
             "global": _reasons(tasks),

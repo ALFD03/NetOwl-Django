@@ -10,8 +10,11 @@ from core.utils import parse_jsonb
 from services.config.api import ApiError, endpoint
 from services.config.periods import visible_periods
 
+from .analytics.history import summarize_history
 from .analytics.tables import REPORTS
 from .models import TERMINAL_ROLES, ProjectKind, ProjectStage, ProjectTag, StageRole, TagRole
+
+REPORT_TABLE = f'"{DB_SCHEMA}"."{REPORTS.name}"'
 
 
 class ReportQuery(BaseModel):
@@ -34,20 +37,42 @@ class TagBody(BaseModel):
 def dashboard(request, *, query):
     """Sirve solo los periodos autorizados para la cuenta."""
     db = DBConnector()
-    table = f'"{DB_SCHEMA}"."{REPORTS.name}"'
-    period_rows = db.query(f"SELECT period FROM {table} ORDER BY period DESC")
-    periods = visible_periods(request, period_rows["period"].tolist())
+    periods = _periods(request, db)
     period = query.period if query.period in periods else next(iter(periods), None)
     report = (
-        db.query(f"SELECT payload FROM {table} WHERE period = %s", [period]) if period else None
+        db.query(f"SELECT payload FROM {REPORT_TABLE} WHERE period = %s", [period])
+        if period
+        else None
     )
-    return {
-        "periods": periods,
-        "period": period,
-        "activities": parse_jsonb(report["payload"].iloc[0])
-        if report is not None and not report.empty
-        else {},
-    }
+    activities = (
+        parse_jsonb(report["payload"].iloc[0]) if report is not None and not report.empty else {}
+    )
+    for activity in activities.values():
+        activity.pop("duration_samples", None)
+    return {"periods": periods, "period": period, "activities": activities}
+
+
+def _periods(request, db):
+    period_rows = db.query(f"SELECT period FROM {REPORT_TABLE} ORDER BY period DESC")
+    return visible_periods(request, period_rows["period"].tolist())
+
+
+@endpoint(perms=["can_view_project"], query=ReportQuery, nullable=True)
+def history(request, *, query):
+    """Consolida los periodos visibles antes de calcular estadísticas históricas."""
+    db = DBConnector()
+    periods = _periods(request, db)
+    selected = query.period if query.period in periods else None
+    rows = (
+        db.query(
+            f"SELECT period, payload FROM {REPORT_TABLE} WHERE period = ANY(%s) ORDER BY period",
+            [[selected] if selected else periods],
+        )
+        if periods
+        else None
+    )
+    summary = summarize_history(rows.itertuples(index=False) if rows is not None else ())
+    return {"periods": periods, "period": selected, **summary}
 
 
 def _choices(options):
