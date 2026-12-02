@@ -75,7 +75,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
     pathPrefix: '/project',
     permission: PERMISSIONS.VIEW_PROJECT,
     pages: [
-      { id: 'dashboard', label: 'Informe mensual', href: '/project/dashboard/', icon: Gauge, permission: PERMISSIONS.VIEW_PROJECT },
+      { id: 'dashboard', label: 'Dashboard', href: '/project/dashboard/', icon: Gauge, permission: PERMISSIONS.VIEW_PROJECT },
     ],
   },
   {

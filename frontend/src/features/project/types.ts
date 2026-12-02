@@ -1,7 +1,6 @@
 import type { SelectOption } from '@/shared/ui/inputs/SelectMenu';
 
 export type ProjectKind = 'installations' | 'assistance';
-export type Dimension = 'zone' | 'branch' | 'crew' | 'site';
 
 export interface DurationStats {
   mean: number;
@@ -25,40 +24,36 @@ export interface Outcomes {
   pending_rate: number;
 }
 
-export interface Summary extends Outcomes {
-  composition: { outcome: 'done' | 'cancelled'; new: boolean; count: number; rate: number }[];
-  durations: Record<
-    'completion_hours' | 'assignment_hours' | 'waiting_hours' | 'work_hours' | 'manager_hours',
-    DurationStats
-  >;
-  stages: { id: number; label: string; terminal: boolean; stats: DurationStats }[];
+export interface ProjectZone {
+  label: string | null;
+  total: number;
+  done: number;
+  done_rate: number;
 }
 
-export interface ReasonCounts {
-  items: { label: string; count: number }[];
-  unclassified: number;
-}
-
-export interface ManagerResult extends Outcomes {
+export interface StageDuration {
+  id: number;
   label: string;
-  hours_total: number;
-  hours: DurationStats;
+  stats: DurationStats | null;
 }
 
-export interface ActivityReport {
-  summary: Summary;
-  dimensions: Record<Dimension, (Summary & { label: string | null })[]>;
-  cancellation_reasons: {
-    global: ReasonCounts;
-    crews: (ReasonCounts & { label: string | null })[];
-  };
-  managers: ManagerResult[];
+type ActivityMap<T> = Partial<Record<ProjectKind, T>>;
+
+export interface ProjectHistory {
+  summary: Outcomes;
+  latest: Outcomes;
+  composition: { outcome: 'done' | 'cancelled'; new: boolean; count: number; rate: number }[];
+  completion: DurationStats | null;
+  stages: StageDuration[];
+  zones: ProjectZone[];
+  incomplete_durations: boolean;
 }
 
-export interface ProjectReportProps {
+export interface ProjectDashboardProps {
   period: string | null;
   periods: string[];
-  activities: Partial<Record<ProjectKind, ActivityReport>>;
+  months: { period: string; activities: ActivityMap<Outcomes> }[];
+  activities: ActivityMap<ProjectHistory>;
 }
 
 export interface StageDraft {
