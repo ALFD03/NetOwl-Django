@@ -7,7 +7,7 @@
  */
 
 import {
-  Activity, BarChart3, Bell, BookMarked, ClipboardCheck, ClipboardList, Clock, CloudDownload, Contact, FileSpreadsheet, Gauge, GitBranch,
+  Activity, BarChart3, Bell, BookMarked, ClipboardCheck, ClipboardList, Clock, CloudDownload, Contact, FileSpreadsheet, Gauge, GitBranch, FolderKanban,
   HandCoins, Headset, Layers, Lock, Network, Package, ScrollText, SlidersHorizontal, Table, TrendingUp,
   UserCheck, Users,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ import type { Permission } from '@/shared/types/auth';
 import type { AppNavigationItem, NavigationPage } from '@/shared/types/navigation';
 
 const REPORTS = 'Reportes';
-// El módulo de Catálogos lo abre cualquiera de sus tres permisos.
+// Acceso a las notificaciones de los catálogos compartidos.
 const CATALOGS = [
   PERMISSIONS.MANAGE_OPERATIONAL_CATALOG,
   PERMISSIONS.MANAGE_COMMERCIAL_CATALOG,
@@ -69,15 +69,26 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
     ],
   },
   {
+    module: 'project',
+    name: 'Proyectos',
+    icon: FolderKanban,
+    pathPrefix: '/project',
+    permission: PERMISSIONS.VIEW_PROJECT,
+    pages: [
+      { id: 'dashboard', label: 'Informe mensual', href: '/project/dashboard/', icon: Gauge, permission: PERMISSIONS.VIEW_PROJECT },
+    ],
+  },
+  {
     module: 'catalogos',
     name: 'Catálogos',
     icon: BookMarked,
     pathPrefix: '/catalogos',
-    permission: CATALOGS,
+    permission: [...CATALOGS, PERMISSIONS.MANAGE_PROJECT_CATALOG],
     pages: [
       { id: 'notificaciones', label: 'Notificaciones', href: '/catalogos/notificaciones/', icon: Bell, permission: CATALOGS },
       { id: 'productos', label: 'Productos', href: '/catalogos/productos/', icon: Package, permission: PERMISSIONS.MANAGE_OPERATIONAL_CATALOG },
       { id: 'estructura', label: 'Estructura', href: '/catalogos/estructura/', icon: Network, permission: PERMISSIONS.MANAGE_COMMERCIAL_CATALOG },
+      { id: 'project', label: 'Proyectos', href: '/catalogos/project/', icon: FolderKanban, permission: PERMISSIONS.MANAGE_PROJECT_CATALOG },
       { id: 'ventas', label: 'Ventas', href: '/catalogos/ventas/', icon: UserCheck, permission: PERMISSIONS.MANAGE_SALES_CATALOG },
     ],
   },
@@ -114,6 +125,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
       { id: 'subscriptions', label: 'Suscripciones', href: '/imports/subscriptions/', icon: Layers, permission: PERMISSIONS.VIEW_IMPORTS_SUBS },
       { id: 'crm', label: 'CRM', href: '/imports/crm/', icon: Users, permission: PERMISSIONS.VIEW_IMPORTS_CRM },
       { id: 'support', label: 'Soporte técnico', href: '/imports/support/', icon: Headset, permission: PERMISSIONS.VIEW_IMPORTS_SUPPORT },
+      { id: 'project', label: 'Proyectos', href: '/imports/project/', icon: FolderKanban, permission: PERMISSIONS.VIEW_IMPORTS_PROJECT },
       { id: 'history', label: 'Historial', href: '/imports/history/', icon: Clock, permission: PERMISSIONS.VIEW_IMPORT_HISTORY },
     ],
   },

@@ -48,6 +48,9 @@ const pages: RouteObject[] = [
   { path: '/crm/analytics/', lazy: apiPage('/api/crm/analytics/', () => import('@/pages/CRM/Analytics')) },
   { path: '/crm/results/', lazy: apiPage('/api/crm/results/', () => import('@/pages/CRM/Results')) },
 
+  { path: '/project/dashboard/', lazy: apiPage('/api/project/dashboard/', () => import('@/pages/Project/Dashboard')) },
+  { path: '/catalogos/project/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
+  { path: '/imports/project/', lazy: apiPage('/api/imports/project/', () => import('@/pages/Imports/Project')) },
   { path: '/support/dashboard/', lazy: apiPage('/api/support/dashboard/', () => import('@/pages/Support/Dashboard')) },
   { path: '/support/analytics/', lazy: apiPage('/api/support/analytics/', () => import('@/pages/Support/Analytics')) },
   { path: '/support/results/', lazy: apiPage('/api/support/results/', () => import('@/pages/Support/Results')) },
