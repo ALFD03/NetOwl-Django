@@ -1,0 +1,28 @@
+# Proyectos
+
+El módulo mide instalaciones y asistencias técnicas por mes. Cada actividad tiene su CSV de Odoo y su propio catálogo de etapas. El análisis usa la cola de Importaciones y guarda ambas actividades juntas en `project_reports`.
+
+## Carga y catálogo
+
+- En **Importaciones › Proyectos**, sube un CSV por actividad. Incluye las tareas nuevas y las que llegaron abiertas de meses anteriores. El campo **Proyecto** debe corresponder a la actividad seleccionada.
+- Las filas que solo traen una etiqueta pertenecen a la última tarea con ID. La carga valida el archivo completo y consolida las tareas por actividad e ID. Una fila con cambio de etapa más antiguo que el almacenado se descarta.
+- **Catálogos › Proyectos** publica las etapas iniciales `9` Nuevo, `10` Asignado, `11` En Progreso, `82` Por facturar, `12` Hecho y `13` Cancelado. Cada actividad puede configurar sus etapas. Hecho y Cancelado son las funciones terminales.
+- Registra las etiquetas textuales de gestores y motivos en el catálogo. También se leen etiquetas como «GPI: Nombre» y «Motivo: Descripción». En tareas no canceladas, un único candidato con formato de nombre puede identificar al gestor cuando no hay una regla explícita. Las etiquetas geográficas y los códigos de cuadrilla se excluyen de esa inferencia. Las canceladas aportan motivos. Una misma tarea puede aportar varios motivos distintos y el informe cuenta las cancelaciones sin motivo clasificado.
+
+## Corte y medidas
+
+- El denominador reúne las tareas creadas durante el mes y las que estaban abiertas al iniciarlo, con corte al fin del mes o al momento del análisis si el mes sigue abierto. Una etapa terminal se fecha por la última actualización. Las tareas con cierre posterior al corte cuentan como pendientes. El export contiene el último estado y permite reconstruir el corte bajo ese supuesto.
+- Las tasas de cada resultado y cada componente de cierres usan el mismo denominador. El arrastre identifica las tareas creadas antes del primer día del mes. La tasa por gestor usa todas las tareas con gestor identificado en el corte.
+- Zona y sucursal se resuelven con la referencia de suscripción cuando coincide con el export de Suscripciones. Si hay referencia, también se pueden usar los valores que trae la tarea. El Site sale del catálogo de zonas que usa Suscripciones. La cuadrilla corresponde a **Personas asignadas**.
+- La duración total abarca creación a cierre en Hecho. El intervalo de gestión abarca asignación a último cambio de etapa conocido en el corte. La espera toma Asignado, la gestión de cuadrilla toma En Progreso y la gestión GPI suma En Progreso y Por facturar. Las tres últimas medidas y el desglose por etapa leen **Tiempo del estado** en segundos.
+- Los tiempos de etapa de tareas aún abiertas en un corte histórico requieren una observación disponible antes del corte. Los tiempos de las tareas cerradas usan el acumulado que declara Odoo. El informe presenta horas corridas, tamaño de muestra, promedio, mediana, P25, P75, mínimo, máximo, desviación poblacional y porcentaje de observaciones por encima del promedio.
+
+## Rutas
+
+| Ruta | Permiso |
+| --- | --- |
+| `GET /api/project/dashboard/?period=YYYY-MM` | `can_view_project`, con el histórico sujeto a `can_view_all_periods` |
+| `GET /api/project/catalog/` y `POST /api/project/catalog/{stages,tags}/` | `can_manage_project_catalog` |
+| `GET /api/imports/project/` | `can_view_imports` y `can_view_imports_project` |
+| `POST /api/imports/project/{installations,assistance}/upload/` | `can_import_project` o `can_import_data` |
+| `POST /api/imports/project/run/` | `can_run_project_analysis` o `can_run_calculations` |
