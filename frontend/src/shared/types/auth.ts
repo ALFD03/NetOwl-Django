@@ -10,6 +10,11 @@ export interface UnitsSelection {
 }
 
 export type Permission =
+  | 'can_view_project'
+  | 'can_view_imports_project'
+  | 'can_import_project'
+  | 'can_run_project_analysis'
+  | 'can_manage_project_catalog'
   | 'can_view_subscriptions'
   | 'can_view_crm'
   | 'can_view_imports'
