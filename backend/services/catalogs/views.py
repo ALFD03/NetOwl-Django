@@ -244,13 +244,13 @@ def save(request):
         raise ApiError(str(exc)) from exc
     except IntegrityError as exc:
         article = "una" if catalog.get("feminine") else "un"
-        raise ApiError(f"Ya existe {article} {catalog['etiqueta']} con ese nombre.", 409) from exc
+        raise ApiError(f"Ya existe {article} {catalog['label']} con ese nombre.", 409) from exc
 
     fixtures.reset_cache()
     row = catalog["model"].objects.get(pk=row.pk)
     return {
         "status": "success",
-        "message": f"{catalog['etiqueta'].capitalize()} {_participle(catalog, 'guardad')}.",
+        "message": f"{catalog['label'].capitalize()} {_participle(catalog, 'guardad')}.",
         "registro": catalog["serialize"](row),
     }
 
@@ -312,7 +312,7 @@ def delete(request):
     data = CATALOG_KEYS.back(json_body(request))
     catalog = _allowed_catalog(request, data)
     if catalog.get("single"):
-        raise ApiError(f"El {catalog['etiqueta']} no se elimina: edítalo.")
+        raise ApiError(f"El {catalog['label']} no se elimina: edítalo.")
     row = catalog["model"].objects.filter(pk=data.get("id")).first()
     if row is None:
         return {"status": "success", "message": "El registro ya no existía."}
@@ -327,9 +327,9 @@ def delete(request):
     except ProtectedError as exc:
         this = "esta" if catalog.get("feminine") else "este"
         raise ApiError(
-            f"No se puede eliminar {this} {catalog['etiqueta']}: "
+            f"No se puede eliminar {this} {catalog['label']}: "
             + catalog.get("protected", "tiene zonas asociadas. Reasígnalas primero."),
             409,
         ) from exc
     fixtures.reset_cache()
-    return {"status": "success", "message": f"{catalog['etiqueta'].capitalize()} {_participle(catalog, 'eliminad')}."}
+    return {"status": "success", "message": f"{catalog['label'].capitalize()} {_participle(catalog, 'eliminad')}."}
