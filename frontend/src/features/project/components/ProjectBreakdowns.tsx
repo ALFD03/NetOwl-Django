@@ -139,14 +139,16 @@ export function ManagerBreakdown({
         subtitle="Volumen y horas de gestión de las tareas con gestor identificado"
         icon={<Users className="h-5 w-5" />}
         theme="purple"
+        bodyClassName="min-h-0"
         noPadding
       >
         <DataTable
           data={managers}
           searchable
+          scrollClassName="max-h-80 xl:max-h-none"
           emptyMessage="Sin gestores identificados en este corte."
           columns={[
-            { header: 'Gestor', accessor: 'label', sticky: true },
+            { header: 'Gestor', accessor: 'label', sticky: true, className: 'min-w-40' },
             ...columns,
             {
               header: 'Horas acumuladas',
@@ -158,7 +160,7 @@ export function ManagerBreakdown({
           ]}
         />
       </NeonContainer>
-      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+      <div className="grid min-h-0 min-w-0 auto-rows-[minmax(15rem,auto)] gap-4 sm:grid-cols-2 xl:auto-rows-fr">
         {[
           { key: 'total', rate: 'done_rate', label: 'Total de tareas', color: 'blue' } as const,
           ...resultMetrics(doneLabel).filter(({ key }) => key !== 'cancelled'),
@@ -183,6 +185,7 @@ export function ManagerBreakdown({
               title={label}
               subtitle="Cuota del resultado global del corte por gestor"
               theme={color}
+              large
               slices={slices}
             />
           );
@@ -192,6 +195,7 @@ export function ManagerBreakdown({
           subtitle="Cuota de horas medidas entre los gestores identificados"
           theme="purple"
           unit="hours"
+          large
           slices={managers.map((row) => ({
             label: row.label,
             amount: row.hours_total,

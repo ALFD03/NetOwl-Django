@@ -87,12 +87,14 @@ export function ProjectShareChart({
   theme,
   slices,
   unit = 'tasks',
+  large = false,
 }: {
   title: string;
   subtitle: string;
   theme: NeonTheme;
   slices: ProjectSlice[];
   unit?: 'tasks' | 'hours';
+  large?: boolean;
 }) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const { data, visible, total } = useMemo(() => {
@@ -150,9 +152,15 @@ export function ProjectShareChart({
       subtitle={subtitle}
       theme={theme}
       icon={<PieChart className="h-5 w-5" />}
+      bodyClassName="min-h-0"
+      noPadding={large}
     >
       {total > 0 ? (
-        <DoughnutChart className="h-full w-full" data={data} options={{ ...options, plugins }} />
+        <DoughnutChart
+          className={large ? 'h-52 w-full xl:h-full' : 'h-full w-full'}
+          data={data}
+          options={{ ...options, plugins }}
+        />
       ) : (
         <EmptyState size="sm" title="Sin datos para este resultado" />
       )}
