@@ -316,7 +316,7 @@ tiempo) y cada eje como barras partidas por desenlace o como velas de la
 distribución del cierre; el tipo, la razón y la solución en anillos y la
 incidencia por zona en barras. **La cifra principal de un tiempo es siempre el
 promedio** —tarjetas, anillo, velas (la marca es el promedio), tickets
-abiertos—; la mediana queda como dato adicional al lado o en el tooltip. Results lleva el historial de cierres y el
+abiertos—; la mediana queda como dato adicional al lado o en el tooltip. Resultados muestra el historial de cierres. Al pulsar una fila se abre en un modal el
 **detalle del mes** (`analyticsData` del cierre, sin barra de días): la tabla
 completa de cada eje, la de incidencia por zona y el mismo desglose al pulsar una
 fila, que por eso acepta los dos permisos.

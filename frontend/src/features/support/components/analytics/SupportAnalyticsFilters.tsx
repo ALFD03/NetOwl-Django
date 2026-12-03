@@ -5,11 +5,14 @@ import { formatInteger } from '@/shared/utils';
 import { SUPPORT_DIMENSION_LABELS } from '../../lib/supportMetrics';
 import { SUPPORT_DIMENSIONS, type SupportDimension, type SupportGroupOption } from '../../types';
 
-interface Props {
+interface Props extends BreakdownFiltersProps {
   periods: string[];
   selectedPeriod: string;
   /** The period refetches from the server; group and dimension are local. */
   onPeriodChange: (period: string) => void;
+}
+
+interface BreakdownFiltersProps {
   groups: SupportGroupOption[];
   selectedGroup: string;
   onGroupChange: (group: string) => void;
@@ -21,11 +24,7 @@ export function SupportAnalyticsFilters({
   periods,
   selectedPeriod,
   onPeriodChange,
-  groups,
-  selectedGroup,
-  onGroupChange,
-  selectedDimension,
-  onDimensionChange,
+  ...breakdown
 }: Props) {
   return (
     <AnalyticsFilters
@@ -33,6 +32,20 @@ export function SupportAnalyticsFilters({
       selectedPeriod={selectedPeriod}
       onPeriodChange={onPeriodChange}
     >
+      <SupportBreakdownFilters {...breakdown} />
+    </AnalyticsFilters>
+  );
+}
+
+export function SupportBreakdownFilters({
+  groups,
+  selectedGroup,
+  onGroupChange,
+  selectedDimension,
+  onDimensionChange,
+}: BreakdownFiltersProps) {
+  return (
+    <>
       {groups.length > 0 && (
         <ToggleGroup
           label="Grupo"
@@ -51,6 +64,6 @@ export function SupportAnalyticsFilters({
         activeKey={selectedDimension}
         onChange={(key) => onDimensionChange(key as SupportDimension)}
       />
-    </AnalyticsFilters>
+    </>
   );
 }
