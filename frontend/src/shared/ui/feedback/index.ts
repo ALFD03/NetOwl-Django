@@ -5,3 +5,4 @@ export { LoadingState, type LoadingStateProps } from './LoadingState';
 export { StatusMessage, type StatusMessageProps, type StatusTone } from './StatusMessage';
 export { ActionMessage } from './ActionMessage';
 export { ConsoleOutput, type ConsoleOutputProps } from './ConsoleOutput';
+export { DayBreakdownStatus } from './DayBreakdownStatus';

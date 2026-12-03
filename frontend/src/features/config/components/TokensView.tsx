@@ -12,8 +12,7 @@ import { Ban, Copy, KeyRound, Plus } from 'lucide-react';
 import { usePermissions } from '@/shared/hooks/usePermissions';
 import { AppLayout } from '@/shared/layout/AppLayout';
 import { apiClient, getApiErrorMessage, tokensApi, type ApiTokenRow } from '@/shared/lib/api';
-import { READONLY_TABLE, READONLY_TABLE_BODY, READONLY_TABLE_HEAD_STICKY } from '@/shared/ui/data/tableClasses';
-import { Button, EmptyState, LoadingState, Modal, Panel, SelectMenu, StatusMessage, TextField } from '@/shared/ui';
+import { Button, DataTable, EmptyState, type Column, LoadingState, Modal, Panel, SelectMenu, StatusMessage, TextField } from '@/shared/ui';
 import type { StatusTone } from '@/shared/ui';
 
 const TOKENS_KEY = ['auth', 'tokens'] as const;
@@ -153,6 +152,50 @@ function NewToken({ onClose }: { onClose: () => void }) {
   );
 }
 
+function TokensTable({ rows, revoking, onRevoke }: {
+  rows: ApiTokenRow[];
+  revoking?: ApiTokenRow['id'];
+  onRevoke: (id: ApiTokenRow['id']) => void;
+}) {
+  const columns: Column<ApiTokenRow>[] = [
+    { header: 'Nombre', accessor: 'name', sticky: true },
+    { header: 'Prefijo', accessor: (token) => <span className="font-mono">{token.prefix}…</span>, sortKey: 'prefix' },
+    { header: 'Cuenta', accessor: (token) => token.user.username, sortValue: (token) => token.user.username },
+    {
+      header: 'Estado',
+      accessor: (token) => {
+        const { text, tone } = tokenState(token);
+        return <span className={tone}>{text}</span>;
+      },
+      filterable: true,
+      filterValue: (token) => tokenState(token).text,
+    },
+    {
+      header: 'Creado', sortKey: 'created_at',
+      accessor: (token) => <>{formatDate(token.created_at)}
+        {token.created_by && <span className="block text-[10px] text-slate-500">por {token.created_by}</span>}
+      </>,
+    },
+    { header: 'Caduca', accessor: (token) => formatDate(token.expires_at), sortKey: 'expires_at' },
+    {
+      header: 'Último uso', sortKey: 'last_used_at',
+      accessor: (token) => <>{formatDate(token.last_used_at)}
+        {token.last_used_ip && <span className="block text-[10px] text-slate-500">{token.last_used_ip}</span>}
+      </>,
+    },
+    {
+      header: 'Acciones', align: 'right',
+      accessor: (token) => !token.revoked_at && (
+        <Button size="sm" variant="outline" icon={<Ban className="h-3.5 w-3.5" />}
+          isLoading={revoking === token.id} onClick={() => onRevoke(token.id)}>
+          Revocar
+        </Button>
+      ),
+    },
+  ];
+  return <DataTable columns={columns} data={rows} rowKey={(token) => token.id} />;
+}
+
 export function TokensView() {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
@@ -188,52 +231,11 @@ export function TokensView() {
           ) : tokens.data.length === 0 ? (
             <EmptyState title="Todavía no hay tokens" icon={<KeyRound />} />
           ) : (
-            <div className="overflow-x-auto">
-              <table className={READONLY_TABLE}>
-                <thead className={READONLY_TABLE_HEAD_STICKY}>
-                  <tr>
-                    {['Nombre', 'Prefijo', 'Cuenta', 'Estado', 'Creado', 'Caduca', 'Último uso', ''].map((h) => (
-                      <th key={h} className="px-3 py-2">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className={READONLY_TABLE_BODY}>
-                  {tokens.data.map((token) => {
-                    const { text, tone } = tokenState(token);
-                    return (
-                      <tr key={token.id} className="text-slate-300">
-                        <td className="px-3 py-2 font-semibold text-white">{token.name}</td>
-                        <td className="px-3 py-2 font-mono">{token.prefix}…</td>
-                        <td className="px-3 py-2">{token.user.username}</td>
-                        <td className={`px-3 py-2 font-semibold ${tone}`}>{text}</td>
-                        <td className="px-3 py-2">
-                          {formatDate(token.created_at)}
-                          {token.created_by && <span className="block text-[10px] text-slate-500">por {token.created_by}</span>}
-                        </td>
-                        <td className="px-3 py-2">{formatDate(token.expires_at)}</td>
-                        <td className="px-3 py-2">
-                          {formatDate(token.last_used_at)}
-                          {token.last_used_ip && <span className="block text-[10px] text-slate-500">{token.last_used_ip}</span>}
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {!token.revoked_at && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              icon={<Ban className="h-3.5 w-3.5" />}
-                              isLoading={revokeToken.isPending && revokeToken.variables === token.id}
-                              onClick={() => revokeToken.mutate(token.id)}
-                            >
-                              Revocar
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <TokensTable
+              rows={tokens.data}
+              revoking={revokeToken.isPending ? revokeToken.variables : undefined}
+              onRevoke={revokeToken.mutate}
+            />
           )}
         </Panel>
       </div>

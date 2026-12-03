@@ -3,6 +3,7 @@ import { Search, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, Filter, Filter
 
 import { FilterField, FILTER_TRIGGER_CLASS, SearchInput, SelectMenu } from '../inputs';
 import { ROWS_PER_PAGE, Pagination, usePagination } from './Pagination';
+import { ALL_VALUES, getFilterOptions, processRows, type SortConfig } from './tableRows';
 
 export interface Column<T> {
   header: string;
@@ -47,9 +48,6 @@ export interface Column<T> {
 const STICKY_TD = 'sticky left-0 z-10 bg-surface-secondary';
 const STICKY_TH = 'sticky left-0 z-30 bg-surface-tertiary';
 
-/** Valor del desplegable que no filtra nada. */
-const TODOS = '__todos__';
-
 /**
  * Selección de filas con casillas, controlada desde fuera: quien usa la tabla
  * es quien sabe qué hacer con lo elegido.
@@ -77,6 +75,7 @@ interface DataTableProps<T> {
   isLoading?: boolean;
   emptyMessage?: string;
   onRowClick?: (row: T) => void;
+  rowKey?: (row: T) => string | number;
   /** Filas por página; 0 la enseña entera. */
   pageSize?: number;
   /**
@@ -116,6 +115,7 @@ export function DataTable<T>({
   isLoading = false,
   emptyMessage = 'No hay registros disponibles.',
   onRowClick,
+  rowKey,
   pageSize = ROWS_PER_PAGE,
   scrollClassName = '',
   selection,
@@ -123,7 +123,7 @@ export function DataTable<T>({
   const [searchTerm, setSearchTerm] = useState('');
   // Se identifica la columna por su cabecera, como los filtros: una columna con
   // `sortValue` no tiene un campo de la fila que la nombre.
-  const [sortConfig, setSortConfig] = useState<{ header: string; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
   // Un filtro por columna, indexado por su cabecera: es lo unico que identifica
   // a una columna de forma estable sin obligar a darle un id a mano.
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -150,78 +150,12 @@ export function DataTable<T>({
     [columns],
   );
 
-  const filterValue = (col: Column<T>, row: T): string => {
-    if (col.filterValue) return col.filterValue(row);
-    const key = col.sortKey ?? (col.accessor as keyof T);
-    return String((row as Record<string, unknown>)[String(key)] ?? '').trim();
-  };
-
-  // Las opciones se calculan sobre los datos completos y no sobre los ya
-  // filtrados: si se estrecharan entre ellas, elegir un valor vaciaria los
-  // desplegables de al lado y no habria forma de cambiar de idea.
-  const filterOptions = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    filterColumns.forEach((col) => {
-      const values = new Set<string>();
-      data.forEach((row) => {
-        const value = filterValue(col, row);
-        if (value) values.add(value);
-      });
-      map[col.header] = [...values].sort((a, b) => a.localeCompare(b, 'es'));
-    });
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `filterValue` se recrea en cada render y solo lee de `col`.
-  }, [data, filterColumns]);
-
+  const filterOptions = useMemo(() => getFilterOptions(data, filterColumns), [data, filterColumns]);
   const activeFilters = Object.values(filters).filter(Boolean).length;
-
-  // Lógica de Ordenamiento y Filtrado combinada
-  const processedData = useMemo(() => {
-    let filtered = [...data];
-
-    // 1. Filtrar por columna
-    filterColumns.forEach((col) => {
-      const chosen = filters[col.header];
-      if (!chosen || chosen === TODOS) return;
-      filtered = filtered.filter((row) => filterValue(col, row) === chosen);
-    });
-
-    // 2. Buscar
-    if (searchTerm) {
-      const lowerSearch = searchTerm.toLowerCase();
-      filtered = filtered.filter((row) =>
-        Object.values(row as Record<string, unknown>).some((val) =>
-          String(val ?? '').toLowerCase().includes(lowerSearch)
-        )
-      );
-    }
-
-    // 3. Ordenar
-    const sortColumn = sortConfig ? columns.find((col) => col.header === sortConfig.header) : undefined;
-    if (sortConfig && sortColumn) {
-      const sortValue = (row: T): unknown => {
-        if (sortColumn.sortValue) return sortColumn.sortValue(row);
-        const key = sortColumn.sortKey ?? (sortColumn.accessor as keyof T);
-        return row[key];
-      };
-      filtered.sort((a: T, b: T) => {
-        const aVal = sortValue(a);
-        const bVal = sortValue(b);
-
-        if (aVal === bVal) return 0;
-        // Coerce to string/number for comparison
-        const aComp = (typeof aVal === 'number' ? aVal : String(aVal ?? ''));
-        const bComp = (typeof bVal === 'number' ? bVal : String(bVal ?? ''));
-
-        if (aComp < bComp) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aComp > bComp) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-
-    return filtered;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `filterValue` se recrea en cada render y solo lee de `col`.
-  }, [data, searchTerm, sortConfig, filters, filterColumns, columns]);
+  const processedData = useMemo(
+    () => processRows(data, columns, filterColumns, filters, searchTerm, sortConfig),
+    [data, columns, filterColumns, filters, searchTerm, sortConfig],
+  );
 
   const pagination = usePagination(processedData, pageSize);
 
@@ -265,7 +199,7 @@ export function DataTable<T>({
     else next.add(key);
     selection.onChange(next);
   };
-  const columnCount = columns.length + (selection ? 1 : 0);
+  const columnCount = columns.length + Number(Boolean(selection)) + Number(Boolean(onRowClick));
 
   const alignMap = { left: 'text-left', center: 'text-center', right: 'text-right' };
 
@@ -286,13 +220,13 @@ export function DataTable<T>({
                 aria-label={`Filtrar por ${col.header}`}
                 className={FILTER_TRIGGER_CLASS}
                 panelWidth={220}
-                value={filters[col.header] ?? TODOS}
+                value={filters[col.header] ?? ALL_VALUES}
                 options={[
-                  { value: TODOS, label: 'Todos' },
+                  { value: ALL_VALUES, label: 'Todos' },
                   ...(filterOptions[col.header] ?? []).map((value) => ({ value, label: value })),
                 ]}
                 onChange={(value) =>
-                  filterRows({ ...filters, [col.header]: value === TODOS ? '' : value })
+                  filterRows({ ...filters, [col.header]: value === ALL_VALUES ? '' : value })
                 }
               />
             </FilterField>
@@ -341,28 +275,33 @@ export function DataTable<T>({
                   <SelectAllCheckbox state={allStatesKey} onChange={toggleAll} />
                 </th>
               )}
-              {columns.map((col, idx) => (
-                <th
-                  key={idx}
-                  onClick={() => handleSort(col)}
-                  className={`p-3 text-[10px] uppercase font-bold tracking-wider border-b border-slate-800 transition-colors 
-                    ${sortable(col) ? 'cursor-pointer hover:text-white hover:bg-slate-700/50' : ''} 
-                    ${alignMap[col.align || 'left']} ${col.sticky ? STICKY_TH : ''} ${col.className || ''}`}
-                >
-                  <div className={`flex items-center gap-2 ${col.align === 'right' ? 'justify-end' : ''}`}>
-                    <span>{col.header}</span>
-                    {sortable(col) && (
-                      <span className="text-slate-600">
-                        {sortConfig?.header === col.header ? (
-                          sortConfig.direction === 'asc' ? <ChevronUp className="w-3 h-3 text-brand" /> : <ChevronDown className="w-3 h-3 text-brand" />
-                        ) : (
-                          <ChevronsUpDown className="w-3 h-3 opacity-30" />
-                        )}
-                      </span>
-                    )}
-                  </div>
-                </th>
-              ))}
+              {columns.map((col) => {
+                const direction = sortConfig?.header === col.header ? sortConfig.direction : undefined;
+                const canSort = sortable(col);
+                const SortIcon = direction === 'asc' ? ChevronUp
+                  : direction === 'desc' ? ChevronDown : ChevronsUpDown;
+                return (
+                  <th
+                    key={col.header}
+                    scope="col"
+                    aria-sort={direction ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                    className={`p-3 text-[10px] uppercase font-bold tracking-wider border-b border-slate-800
+                      ${alignMap[col.align || 'left']} ${col.sticky ? STICKY_TH : ''} ${col.className || ''}`}
+                  >
+                    {canSort ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col)}
+                        className="inline-flex items-center gap-2 rounded uppercase tracking-wider hover:text-white focus-visible:outline focus-visible:outline-brand"
+                      >
+                        {col.header}
+                        <SortIcon aria-hidden className={`h-3 w-3 ${direction ? 'text-brand' : 'text-slate-500'}`} />
+                      </button>
+                    ) : col.header}
+                  </th>
+                );
+              })}
+              {onRowClick && <th scope="col" className="p-3 text-right text-[10px] uppercase">Detalle</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
@@ -373,7 +312,7 @@ export function DataTable<T>({
             ) : (
               pagination.visible.map((row, rowIdx) => (
                 <tr
-                  key={selection ? selection.rowKey(row) : rowIdx}
+                  key={rowKey?.(row) ?? selection?.rowKey(row) ?? rowIdx}
                   onClick={() => onRowClick?.(row)}
                   className={`group transition-colors ${onRowClick ? 'cursor-pointer hover:bg-white/5' : 'hover:bg-white/2'}`}
                 >
@@ -394,6 +333,20 @@ export function DataTable<T>({
                       {typeof col.accessor === 'function' ? col.accessor(row) : String((row as Record<string, unknown>)[String(col.accessor)])}
                     </td>
                   ))}
+                  {onRowClick && (
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        className="whitespace-nowrap rounded text-xs font-semibold text-brand-light underline focus-visible:outline focus-visible:outline-brand"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onRowClick(row);
+                        }}
+                      >
+                        Ver detalle
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}
