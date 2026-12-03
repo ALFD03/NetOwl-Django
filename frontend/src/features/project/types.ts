@@ -63,19 +63,67 @@ export interface StageDraft {
   role: string;
 }
 
-export interface StageEntry extends StageDraft {
-  terminal: boolean;
-}
-
 export interface TagEntry {
   name: string;
   role: string;
 }
 
+export interface DetectedProjectTag {
+  name: string;
+  role: string | null;
+  detected_label: string;
+  review: boolean;
+}
+
 export interface ProjectCatalogProps {
   projects: SelectOption[];
   stage_roles: SelectOption[];
+  stages: StageDraft[];
+}
+
+export interface ProjectTagNotificationsProps {
   tag_roles: SelectOption[];
-  stages: StageEntry[];
   tags: TagEntry[];
+  detected_tags: DetectedProjectTag[];
+}
+
+export type ProjectDimension = 'site' | 'zone' | 'branch' | 'crew';
+export type ProjectDuration =
+  'completion_hours' | 'assignment_hours' | 'waiting_hours' | 'work_hours' | 'manager_hours';
+
+export interface ProjectCut extends Outcomes {
+  composition: ProjectHistory['composition'];
+  durations: Record<ProjectDuration, DurationStats>;
+  stages: StageDuration[];
+}
+
+export interface ProjectGroup extends ProjectCut {
+  label: string | null;
+}
+
+export interface CancellationReasons {
+  items: { label: string; count: number }[];
+  unclassified: number;
+}
+
+export interface ProjectManager extends Outcomes {
+  label: string;
+  hours_total: number;
+  hours: DurationStats;
+}
+
+export interface ProjectMonthlyReport {
+  summary: ProjectCut;
+  dimensions: Record<ProjectDimension, ProjectGroup[]>;
+  cancellation_reasons: {
+    global: CancellationReasons;
+    crews: (CancellationReasons & { label: string | null })[];
+  };
+  managers: ProjectManager[];
+}
+
+export interface ProjectAnalyticsProps {
+  period: string | null;
+  periods: string[];
+  activities: ActivityMap<ProjectMonthlyReport>;
 }

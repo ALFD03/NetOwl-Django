@@ -6,8 +6,8 @@ El módulo mide instalaciones y asistencias técnicas por mes. Cada actividad ti
 
 - En **Importaciones › Proyectos**, sube un CSV por actividad. Incluye las tareas nuevas y las que llegaron abiertas de meses anteriores. El campo **Proyecto** debe corresponder a la actividad seleccionada.
 - Las filas que solo traen una etiqueta pertenecen a la última tarea con ID. La carga valida el archivo completo y consolida las tareas por actividad e ID. Una fila con cambio de etapa más antiguo que el almacenado se descarta.
-- **Catálogos › Proyectos** publica las etapas iniciales `9` Nuevo, `10` Asignado, `11` En Progreso, `82` Por facturar, `12` Hecho y `13` Cancelado. Cada actividad puede configurar sus etapas. Hecho y Cancelado son las funciones terminales.
-- Registra las etiquetas textuales de gestores y motivos en el catálogo. También se leen etiquetas como «GPI: Nombre» y «Motivo: Descripción». En tareas no canceladas, un único candidato con formato de nombre puede identificar al gestor cuando no hay una regla explícita. Las etiquetas geográficas y los códigos de cuadrilla se excluyen de esa inferencia. Las canceladas aportan motivos. Una misma tarea puede aportar varios motivos distintos y el informe cuenta las cancelaciones sin motivo clasificado.
+- **Catálogos › Notificaciones › General › Etapas** publica las etapas iniciales `9` Nuevo, `10` Asignado, `11` En Progreso, `82` Por facturar, `12` Hecho y `13` Cancelado. Cada actividad puede configurar sus etapas como activa, terminal positiva o terminal negativa. Las etapas activas de Asignado, En Progreso y Por facturar conservan su función en los cálculos de tiempos.
+- Registra las etiquetas textuales de gestores y motivos en el catálogo. También se leen etiquetas como «GPI: Nombre» y «Motivo: Descripción». En tareas no canceladas, un único candidato con formato de nombre puede identificar al gestor cuando no hay una regla explícita. Las etiquetas geográficas y los códigos de cuadrilla se excluyen de esa inferencia. Las canceladas aportan motivos. **Catálogos › Notificaciones › General › Etiquetas** lista las etiquetas detectadas en las tareas importadas. La página reúne las etiquetas por registrar, registradas e ignoradas. Se pueden seleccionar y clasificar varias a la vez. Las reglas guardadas permiten confirmar, corregir u omitir etiquetas y tienen prioridad durante el cálculo. Una misma tarea puede aportar varios motivos distintos y el informe cuenta las cancelaciones sin motivo clasificado.
 
 ## Corte y medidas
 
@@ -23,13 +23,18 @@ El Dashboard abre todos los cortes visibles. El selector puede restringir el inf
 
 Los análisis guardan las muestras de finalización y de etapa para calcular los percentiles del conjunto. Un periodo calculado con la versión anterior sigue mostrando sus estadísticas mensuales. Para consolidar las duraciones de varios periodos anteriores, se ejecuta otra vez el análisis de esos meses desde Importaciones.
 
+## Analytics mensual
+
+**Proyectos › Analytics** abre el último corte autorizado y permite elegir entre instalaciones y asistencias técnicas. Muestra resultados, composición de cierres, estadísticos de los tiempos operativos y por etapa, motivos de cancelación globales o por cuadrilla y métricas de gestores GPI. El desglose empieza en Site y permite cambiar a zona, sucursal o cuadrilla. Cada fila abre la composición y los tiempos del grupo. Los gráficos de dona muestran la cuota del grupo en cada resultado global y el porcentaje interno al pasar por el segmento. Dos paneles reúnen las líneas de tiempo de las etapas y las medidas operativas. El filtro de cuadrilla actualiza la dona y la tabla de motivos de cancelación. La tabla de gestores GPI se presenta junto a sus donas en pantallas anchas. La dimensión del encabezado controla las donas y la tabla del corte. Cada fila de la tabla corresponde a un grupo y presenta sus resultados, cierres y tiempos en columnas ordenables.
+
 ## Rutas
 
 | Ruta | Permiso |
 | --- | --- |
 | `GET /api/project/dashboard/history/?period=YYYY-MM` | Dashboard histórico. `can_view_project`, con periodos limitados por `can_view_all_periods` |
-| `GET /api/project/dashboard/?period=YYYY-MM` | `can_view_project`, con el histórico sujeto a `can_view_all_periods` |
-| `GET /api/project/catalog/` y `POST /api/project/catalog/{stages,tags}/` | `can_manage_project_catalog` |
+| `GET /api/project/dashboard/?period=YYYY-MM` | Datos de Analytics mensual. `can_view_project`, con periodos limitados por `can_view_all_periods` |
+| `GET /api/project/catalog/` y `POST /api/project/catalog/stages/` | Catálogo de etapas. `can_manage_project_catalog` |
+| `GET /api/project/notifications/tags/` y `POST /api/project/catalog/tags/batch/` | Notificaciones de etiquetas y clasificación en bloque. `can_manage_project_catalog` |
 | `GET /api/imports/project/` | `can_view_imports` y `can_view_imports_project` |
 | `POST /api/imports/project/{installations,assistance}/upload/` | `can_import_project` o `can_import_data` |
 | `POST /api/imports/project/run/` | `can_run_project_analysis` o `can_run_calculations` |

@@ -43,7 +43,7 @@ LANDING_ROUTES = [
     ("catalogos:notificaciones", ("can_manage_commercial_catalog",)),
     ("catalogos:notificaciones", ("can_manage_sales_catalog",)),
     ("support:usuarios", ("can_manage_support_users",)),
-    ("catalogos:project", ("can_manage_project_catalog",)),
+    ("catalogos:notificaciones", ("can_manage_project_catalog",)),
     ("comisiones:informe", ("can_view_commissions",)),
     ("comisiones:condiciones", ("can_manage_commissions",)),
     ("encuestas:instalados", ("can_view_surveys",)),

@@ -39,10 +39,28 @@ def load_dimensions(db, tasks):
         {key: entry["name"] for key, entry in zones.items()}
     ).combine_first(tasks["zone"])
     tasks["site"] = zone_keys.map({key: entry["Site"] for key, entry in zones.items()})
-    geography = {header_key(name) for name in [*zones, *sites_order(), *states()]}
-    return geography | {
+    return geography_tag_keys() | {
         header_key(value) for field in ("zone", "branch", "site") for value in tasks[field].dropna()
     }
+
+
+def geography_tag_keys():
+    return {header_key(name) for name in [*zones_by_name(), *sites_order(), *states()]}
+
+
+def detect_tag(tag, geography):
+    """Sugiere tipo y nombre para una etiqueta sin regla explícita."""
+    key = header_key(tag)
+    if key in geography or CREW_TAG.fullmatch(key):
+        return TagRole.IGNORE, tag, False
+    for pattern, role in ((MANAGER_PREFIX, TagRole.MANAGER), (REASON_PREFIX, TagRole.REASON)):
+        if match := pattern.fullmatch(tag):
+            label = match.group(1).strip()
+            if label:
+                return role, label, False
+    if PERSON_NAME.fullmatch(tag):
+        return TagRole.MANAGER, tag, True
+    return None, tag, False
 
 
 def classify_tags(tags, role, geography, rules):
@@ -52,28 +70,18 @@ def classify_tags(tags, role, geography, rules):
     candidates = {}
     for tag in tags or ():
         key = header_key(tag)
+        tag_role, label, inferred = detect_tag(tag, geography)
         if key in rules:
-            rule, label = rules[key]
-            if rule == TagRole.MANAGER and role != StageRole.CANCELLED:
-                managers[key] = label
-            if rule == TagRole.REASON and role == StageRole.CANCELLED:
-                reasons[key] = label
-        elif key not in geography and not CREW_TAG.fullmatch(key):
-            manager_match = MANAGER_PREFIX.fullmatch(tag)
-            reason_match = REASON_PREFIX.fullmatch(tag)
-            if manager_match and role != StageRole.CANCELLED:
-                label = manager_match[1].strip()
-                managers[header_key(label)] = label
-            elif reason_match and role == StageRole.CANCELLED:
-                label = reason_match[1].strip()
-                reasons[header_key(label)] = label
-            elif (
-                not manager_match
-                and not reason_match
-                and role != StageRole.CANCELLED
-                and PERSON_NAME.fullmatch(tag)
-            ):
-                candidates[key] = tag
+            rule_role, rule_label = rules[key]
+            if rule_role != tag_role or label == tag:
+                label = rule_label
+            tag_role, inferred = rule_role, False
+        label_key = header_key(label)
+        if tag_role == TagRole.MANAGER and role != StageRole.CANCELLED:
+            group = candidates if inferred else managers
+            group[label_key] = label
+        if tag_role == TagRole.REASON and role == StageRole.CANCELLED:
+            reasons[label_key] = label
     if role == StageRole.CANCELLED:
         return None, list(reasons.values())
     managers = managers or candidates

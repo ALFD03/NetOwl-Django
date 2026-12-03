@@ -49,7 +49,7 @@ const pages: RouteObject[] = [
   { path: '/crm/results/', lazy: apiPage('/api/crm/results/', () => import('@/pages/CRM/Results')) },
 
   { path: '/project/dashboard/', lazy: apiPage('/api/project/dashboard/history/', () => import('@/pages/Project/Dashboard')) },
-  { path: '/catalogos/project/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
+  { path: '/project/analytics/', lazy: apiPage('/api/project/dashboard/', () => import('@/pages/Project/Analytics')) },
   { path: '/imports/project/', lazy: apiPage('/api/imports/project/', () => import('@/pages/Imports/Project')) },
   { path: '/support/dashboard/', lazy: apiPage('/api/support/dashboard/', () => import('@/pages/Support/Dashboard')) },
   { path: '/support/analytics/', lazy: apiPage('/api/support/analytics/', () => import('@/pages/Support/Analytics')) },
@@ -62,7 +62,12 @@ const pages: RouteObject[] = [
   { path: '/imports/support/', lazy: apiPage('/api/imports/support/', () => import('@/pages/Imports/Support')) },
   { path: '/imports/history/', lazy: apiPage('/api/imports/history/', () => import('@/pages/Imports/History')) },
 
-  { path: '/catalogos/notificaciones/', lazy: apiPage('/api/catalogs/notifications/', () => import('@/pages/Catalogs/Notifications')) },
+  { path: '/catalogos/notificaciones/etiquetas/', lazy: apiPage('/api/project/notifications/tags/', () => import('@/pages/Catalogs/ProjectTagNotifications')) },
+  { path: '/catalogos/notificaciones/etapas/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
+  ...['productos', 'zonas', 'personas'].map((section) => ({
+    path: `/catalogos/notificaciones/${section}/`,
+    lazy: apiPage('/api/catalogs/notifications/', () => import('@/pages/Catalogs/Notifications')),
+  })),
   { path: '/catalogos/productos/', lazy: apiPage('/api/catalogs/products/', () => import('@/pages/Catalogs/Products')) },
   { path: '/catalogos/estructura/', lazy: apiPage('/api/catalogs/structure/', () => import('@/pages/Catalogs/Structure')) },
   { path: '/catalogos/ventas/', lazy: apiPage('/api/catalogs/sales/', () => import('@/pages/Catalogs/Sales')) },

@@ -1,6 +1,6 @@
 import { ProgressBar } from '../primitives/ProgressBar';
 import type { MetricColor } from '../theme/types';
-import { StatTile } from './StatTile';
+import { MetricCard } from './MetricCard';
 
 interface CompositionItem {
   label: string;
@@ -17,14 +17,12 @@ export function CompositionBreakdown({ items }: { items: CompositionItem[] }) {
     <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-2">
       <div className="grid grid-cols-2 gap-3">
         {items.map(({ label, valueLabel, caption, tone }) => (
-          <StatTile
+          <MetricCard
             key={label}
             label={label}
             value={valueLabel}
             caption={caption}
-            tone={tone}
-            variant="boxed"
-            mono
+            color={tone}
           />
         ))}
       </div>

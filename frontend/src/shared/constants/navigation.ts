@@ -22,6 +22,7 @@ const CATALOGS = [
   PERMISSIONS.MANAGE_OPERATIONAL_CATALOG,
   PERMISSIONS.MANAGE_COMMERCIAL_CATALOG,
   PERMISSIONS.MANAGE_SALES_CATALOG,
+  PERMISSIONS.MANAGE_PROJECT_CATALOG,
 ] as const;
 const SETTINGS = 'Configuración';
 
@@ -76,6 +77,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
     permission: PERMISSIONS.VIEW_PROJECT,
     pages: [
       { id: 'dashboard', label: 'Dashboard', href: '/project/dashboard/', icon: Gauge, permission: PERMISSIONS.VIEW_PROJECT },
+      { id: 'analytics', label: 'Analytics', href: '/project/analytics/', icon: BarChart3, permission: PERMISSIONS.VIEW_PROJECT },
     ],
   },
   {
@@ -83,12 +85,11 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
     name: 'Catálogos',
     icon: BookMarked,
     pathPrefix: '/catalogos',
-    permission: [...CATALOGS, PERMISSIONS.MANAGE_PROJECT_CATALOG],
+    permission: CATALOGS,
     pages: [
-      { id: 'notificaciones', label: 'Notificaciones', href: '/catalogos/notificaciones/', icon: Bell, permission: CATALOGS },
+      { id: 'notificaciones', label: 'General', href: '/catalogos/notificaciones/', icon: Bell, permission: CATALOGS, section: 'Notificaciones' },
       { id: 'productos', label: 'Productos', href: '/catalogos/productos/', icon: Package, permission: PERMISSIONS.MANAGE_OPERATIONAL_CATALOG },
       { id: 'estructura', label: 'Estructura', href: '/catalogos/estructura/', icon: Network, permission: PERMISSIONS.MANAGE_COMMERCIAL_CATALOG },
-      { id: 'project', label: 'Proyectos', href: '/catalogos/project/', icon: FolderKanban, permission: PERMISSIONS.MANAGE_PROJECT_CATALOG },
       { id: 'ventas', label: 'Ventas', href: '/catalogos/ventas/', icon: UserCheck, permission: PERMISSIONS.MANAGE_SALES_CATALOG },
     ],
   },
