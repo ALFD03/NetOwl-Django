@@ -27,12 +27,17 @@ Los análisis guardan las muestras de finalización y de etapa para calcular los
 
 **Proyectos › Analytics** abre el último corte autorizado y permite elegir entre instalaciones y asistencias técnicas. Muestra resultados, composición de cierres, estadísticos de los tiempos operativos y por etapa, motivos de cancelación globales o por cuadrilla y métricas de gestores GPI. El desglose empieza en Site y permite cambiar a zona, sucursal o cuadrilla. Cada fila abre la composición y los tiempos del grupo. Los gráficos de dona muestran la cuota del grupo en cada resultado global y el porcentaje interno al pasar por el segmento. Dos paneles reúnen las líneas de tiempo de las etapas y las medidas operativas. El filtro de cuadrilla actualiza la dona y la tabla de motivos de cancelación. La tabla de gestores GPI se presenta junto a sus donas en pantallas anchas. La dimensión del encabezado controla las donas y la tabla del corte. Cada fila de la tabla corresponde a un grupo y presenta sus resultados, cierres y tiempos en columnas ordenables.
 
+## Resultados
+
+**Proyectos › Resultados** muestra el historial de cierres visibles por actividad. La tabla permite buscar, ordenar y seleccionar un mes. Al seleccionar un mes, el modal incluye la composición de cierres, las tablas de tiempos y el desglose por Site, zona, sucursal o cuadrilla.
+
 ## Rutas
 
 | Ruta | Permiso |
 | --- | --- |
 | `GET /api/project/dashboard/history/?period=YYYY-MM` | Dashboard histórico. `can_view_project`, con periodos limitados por `can_view_all_periods` |
 | `GET /api/project/dashboard/?period=YYYY-MM` | Datos de Analytics mensual. `can_view_project`, con periodos limitados por `can_view_all_periods` |
+| `GET /api/project/results/?period=YYYY-MM` | Historial de cierres y detalle del mes. `can_view_project`, con periodos limitados por `can_view_all_periods` |
 | `GET /api/project/catalog/` y `POST /api/project/catalog/stages/` | Catálogo de etapas. `can_manage_project_catalog` |
 | `GET /api/project/notifications/tags/` y `POST /api/project/catalog/tags/batch/` | Notificaciones de etiquetas y clasificación en bloque. `can_manage_project_catalog` |
 | `GET /api/imports/project/` | `can_view_imports` y `can_view_imports_project` |

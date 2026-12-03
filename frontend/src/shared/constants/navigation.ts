@@ -78,6 +78,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
     pages: [
       { id: 'dashboard', label: 'Dashboard', href: '/project/dashboard/', icon: Gauge, permission: PERMISSIONS.VIEW_PROJECT },
       { id: 'analytics', label: 'Analytics', href: '/project/analytics/', icon: BarChart3, permission: PERMISSIONS.VIEW_PROJECT },
+      { id: 'results', label: 'Resultados', href: '/project/results/', icon: Table, permission: PERMISSIONS.VIEW_PROJECT },
     ],
   },
   {

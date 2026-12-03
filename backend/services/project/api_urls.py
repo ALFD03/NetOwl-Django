@@ -9,6 +9,7 @@ app_name = "project"
 urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/history/", views.history, name="history"),
+    path("results/", views.results, name="results"),
     path("catalog/", views.catalog, name="catalog"),
     path("catalog/stages/", views.save_stage, name="save_project_stage"),
     path("notifications/tags/", views.tag_notifications, name="tag_notifications"),

@@ -9,3 +9,4 @@ export { ConfirmModal, type ConfirmModalProps } from './ConfirmModal';
 
 export { AnalyticsFilters } from './AnalyticsFilters';
 export { ModalFooter } from './ModalFooter';
+export { ResultPeriodModal } from './ResultPeriodModal';

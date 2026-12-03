@@ -50,6 +50,7 @@ const pages: RouteObject[] = [
 
   { path: '/project/dashboard/', lazy: apiPage('/api/project/dashboard/history/', () => import('@/pages/Project/Dashboard')) },
   { path: '/project/analytics/', lazy: apiPage('/api/project/dashboard/', () => import('@/pages/Project/Analytics')) },
+  { path: '/project/results/', lazy: apiPage('/api/project/results/', () => import('@/pages/Project/Results')) },
   { path: '/imports/project/', lazy: apiPage('/api/imports/project/', () => import('@/pages/Imports/Project')) },
   { path: '/support/dashboard/', lazy: apiPage('/api/support/dashboard/', () => import('@/pages/Support/Dashboard')) },
   { path: '/support/analytics/', lazy: apiPage('/api/support/analytics/', () => import('@/pages/Support/Analytics')) },

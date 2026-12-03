@@ -53,7 +53,11 @@ def dashboard(request, *, query):
     """Sirve solo los periodos autorizados para la cuenta."""
     db = DBConnector()
     periods = _periods(request, db)
-    period = query.period if query.period in periods else next(iter(periods), None)
+    return _monthly_report(db, periods, query.period)
+
+
+def _monthly_report(db, periods, requested):
+    period = requested if requested in periods else next(iter(periods), None)
     report = (
         db.query(f"SELECT payload FROM {REPORT_TABLE} WHERE period = %s", [period])
         if period
@@ -70,6 +74,37 @@ def dashboard(request, *, query):
 def _periods(request, db):
     period_rows = db.query(f"SELECT period FROM {REPORT_TABLE} ORDER BY period DESC")
     return visible_periods(request, period_rows["period"].tolist())
+
+
+@endpoint(perms=["can_view_project"], query=ReportQuery, nullable=True)
+def results(request, *, query):
+    """Devuelve el historial de cierres y el detalle de un periodo visible."""
+    db = DBConnector()
+    periods = _periods(request, db)
+    detail = _monthly_report(db, periods, query.period)
+    if not periods:
+        return {**detail, "history": []}
+
+    rows = db.query(
+        f"""
+        SELECT period, jsonb_object_agg(
+            activity.key, (activity.value -> 'summary') - 'stages' - 'composition'
+        ) AS activities
+        FROM {REPORT_TABLE}
+        CROSS JOIN LATERAL jsonb_each(payload) AS activity
+        WHERE period = ANY(%s)
+        GROUP BY period
+        ORDER BY period DESC
+        """,
+        [periods],
+    )
+    return {
+        **detail,
+        "history": [
+            {"period": row.period, "activities": parse_jsonb(row.activities)}
+            for row in rows.itertuples(index=False)
+        ],
+    }
 
 
 @endpoint(perms=["can_view_project"], query=ReportQuery, nullable=True)

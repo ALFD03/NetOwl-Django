@@ -127,3 +127,9 @@ export interface ProjectAnalyticsProps {
   periods: string[];
   activities: ActivityMap<ProjectMonthlyReport>;
 }
+
+export type ProjectResultSummary = Pick<ProjectCut, keyof Outcomes | 'durations'>;
+
+export interface ProjectResultsProps extends ProjectAnalyticsProps {
+  history: { period: string; activities: ActivityMap<ProjectResultSummary> }[];
+}

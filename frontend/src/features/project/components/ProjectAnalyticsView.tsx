@@ -15,20 +15,13 @@ import {
 } from '@/shared/ui';
 
 import { useProjectActivity } from '../hooks/useProjectActivity';
-import { activityOptions } from '../options';
+import { activityOptions, dimensionOptions } from '../options';
 import type { ProjectAnalyticsProps, ProjectDimension, ProjectKind } from '../types';
 import { CancellationBreakdown, DimensionCharts, ManagerBreakdown } from './ProjectBreakdowns';
 import { ProjectClosureComposition } from './ProjectClosureComposition';
 import { DimensionTable } from './ProjectDimensionTable';
 import { DurationVisuals } from './ProjectDurations';
 import { ResultCards } from './ProjectResults';
-
-const dimensionOptions = [
-  { value: 'site', label: 'Site' },
-  { value: 'zone', label: 'Zona' },
-  { value: 'branch', label: 'Sucursal' },
-  { value: 'crew', label: 'Cuadrilla' },
-] satisfies { value: ProjectDimension; label: string }[];
 
 export function ProjectAnalyticsView({ period, periods, activities }: ProjectAnalyticsProps) {
   const { activity, setActivity, doneLabel } = useProjectActivity(activities);

@@ -11,4 +11,5 @@ urlpatterns = [
     path("", module_root(PAGES), name="index"),
     path("dashboard/", page("can_view_project"), name="dashboard"),
     path("analytics/", page("can_view_project"), name="analytics"),
+    path("results/", page("can_view_project"), name="results"),
 ]
