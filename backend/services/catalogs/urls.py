@@ -30,6 +30,6 @@ urlpatterns = [
     path("notificaciones/project/", RedirectView.as_view(pattern_name="catalogos:tag_notifications")),
     path("productos/", page("can_manage_operational_catalog"), name="productos"),
     path("estructura/", page("can_manage_commercial_catalog"), name="estructura"),
-    path("project/", RedirectView.as_view(pattern_name="catalogos:stage_notifications"), name="project"),
+    path("project/", page("can_manage_project_catalog"), name="project"),
     path("ventas/", page("can_manage_sales_catalog"), name="ventas"),
 ]

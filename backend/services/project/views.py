@@ -10,8 +10,10 @@ from core.utils import parse_jsonb
 from services.config.api import ApiError, endpoint
 from services.config.periods import visible_periods
 
+from .analytics.config import MAX_STAGE_ID
 from .analytics.dimensions import detect_tag, load_dimensions
 from .analytics.history import summarize_history
+from .analytics.queries import observed_stage_ids
 from .analytics.tables import REPORTS, TASKS
 from .models import TERMINAL_ROLES, ProjectKind, ProjectStage, ProjectTag, StageRole, TagRole
 
@@ -19,6 +21,7 @@ STAGE_TYPES = {
     StageRole.OPEN: "Activa",
     StageRole.DONE: "Terminal positiva",
     StageRole.CANCELLED: "Terminal negativa",
+    StageRole.IGNORE: "Ignorada",
 }
 ACTIVE_STAGE_ROLES = {
     "asignado": StageRole.WAITING,
@@ -34,7 +37,7 @@ class ReportQuery(BaseModel):
 
 class StageBody(BaseModel):
     project: ProjectKind
-    external_id: int = Field(gt=0, le=2_147_483_647)
+    external_id: int = Field(gt=0, le=MAX_STAGE_ID)
     name: str = Field(min_length=1, max_length=160)
     role: StageRole
 
@@ -177,17 +180,43 @@ def _tag_notifications(rules, stages):
     }
 
 
-@endpoint(perms=["can_manage_project_catalog"])
-def catalog(request):
-    """Devuelve el tipo visible de cada etapa por actividad."""
-    stages = ProjectStage.objects.values("project", "external_id", "name", "role")
+def _stage_options():
     return {
         "projects": _choices(ProjectKind),
         "stage_roles": [{"value": role, "label": label} for role, label in STAGE_TYPES.items()],
+    }
+
+
+@endpoint(perms=["can_manage_project_catalog"])
+def catalog(request):
+    """Devuelve las etapas y etiquetas registradas."""
+    stages = ProjectStage.objects.exclude(role=StageRole.IGNORE).values(
+        "project", "external_id", "name", "role"
+    )
+    return {
+        **_stage_options(),
         "stages": [
             {**stage, "role": stage["role"] if stage["role"] in TERMINAL_ROLES else StageRole.OPEN}
             for stage in stages
         ],
+        "tag_roles": _choices(TagRole),
+        "tags": list(ProjectTag.objects.exclude(role=TagRole.IGNORE).values("name", "role")),
+    }
+
+
+@endpoint(perms=["can_manage_project_catalog"])
+def stage_notifications(request):
+    """Detecta IDs de etapas actuales e históricas en las tareas importadas."""
+    saved = list(ProjectStage.objects.values("project", "external_id", "name", "role"))
+    known = {(stage["project"], stage["external_id"]) for stage in saved}
+    detected = [
+        {"project": project, "external_id": stage_id, "name": "", "role": StageRole.OPEN}
+        for project, stage_id in sorted(observed_stage_ids(DBConnector()) - known)
+    ]
+    return {
+        **_stage_options(),
+        "detected_stages": detected,
+        "ignored_stages": [stage for stage in saved if stage["role"] == StageRole.IGNORE],
     }
 
 

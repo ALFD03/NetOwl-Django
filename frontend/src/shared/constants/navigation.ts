@@ -91,6 +91,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
       { id: 'notificaciones', label: 'General', href: '/catalogos/notificaciones/', icon: Bell, permission: CATALOGS, section: 'Notificaciones' },
       { id: 'productos', label: 'Productos', href: '/catalogos/productos/', icon: Package, permission: PERMISSIONS.MANAGE_OPERATIONAL_CATALOG },
       { id: 'estructura', label: 'Estructura', href: '/catalogos/estructura/', icon: Network, permission: PERMISSIONS.MANAGE_COMMERCIAL_CATALOG },
+      { id: 'project', label: 'Proyectos', href: '/catalogos/project/', icon: FolderKanban, permission: PERMISSIONS.MANAGE_PROJECT_CATALOG },
       { id: 'ventas', label: 'Ventas', href: '/catalogos/ventas/', icon: UserCheck, permission: PERMISSIONS.MANAGE_SALES_CATALOG },
     ],
   },

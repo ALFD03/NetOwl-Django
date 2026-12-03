@@ -12,7 +12,7 @@ from core.exports import InvalidExport, header_key, read_export
 from core.tables import to_datetime, upsert
 
 from ..models import TERMINAL_ROLES, ProjectKind, ProjectStage
-from .config import EXPORT, PROJECT_NAMES
+from .config import EXPORT, PROJECT_NAMES, external_stage_id
 from .tables import TASKS
 
 DATES = ("created_at", "assigned_at", "stage_updated_at")
@@ -47,7 +47,7 @@ def read_tasks(path: str, project: ProjectKind, stages) -> list[dict]:
     """Valida el CSV entero antes de escribir y agrupa las etiquetas bajo su tarea."""
     df = read_export(path, EXPORT)
     by_name = {stage.name_key: stage for stage in stages}
-    by_id = {str(stage.external_id): stage for stage in by_name.values()}
+    by_id = {stage.external_id: stage for stage in by_name.values()}
     for field in DATES:
         converted = to_datetime(df[field])
         invalid = df[field].notna() & converted.isna()
@@ -83,14 +83,16 @@ def read_tasks(path: str, project: ProjectKind, stages) -> list[dict]:
                 f"Fila {line}: el proyecto «{row['project_name'] or 'vacío'}» no es de {project.label}."
             )
         stage_name = row.pop("stage")
-        stage = by_id.get(stage_name) or by_name.get(header_key(stage_name))
-        if stage is None:
+        imported_stage_id = external_stage_id(stage_name)
+        stage = by_id.get(imported_stage_id) or by_name.get(header_key(stage_name))
+        stage_id = stage.external_id if stage else imported_stage_id
+        if stage_id is None:
             raise InvalidExport(
                 f"Fila {line}: registra la etapa «{stage_name or 'vacía'}» en el catálogo de Proyectos."
             )
         if row["created_at"] is None:
             raise InvalidExport(f"Fila {line}: falta la fecha de creación.")
-        if stage.role in TERMINAL_ROLES and (
+        if stage and stage.role in TERMINAL_ROLES and (
             row["stage_updated_at"] is None or row["stage_updated_at"] < row["created_at"]
         ):
             raise InvalidExport(
@@ -100,7 +102,7 @@ def read_tasks(path: str, project: ProjectKind, stages) -> list[dict]:
             **row,
             "project": project,
             "task_id": task_id,
-            "stage_id": stage.external_id,
+            "stage_id": stage_id,
             "stage_seconds": _stage_seconds(row["stage_seconds"], line),
             "tags": [tag] if tag else [],
             "imported_at": imported_at,

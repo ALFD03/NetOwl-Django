@@ -64,13 +64,14 @@ const pages: RouteObject[] = [
   { path: '/imports/history/', lazy: apiPage('/api/imports/history/', () => import('@/pages/Imports/History')) },
 
   { path: '/catalogos/notificaciones/etiquetas/', lazy: apiPage('/api/project/notifications/tags/', () => import('@/pages/Catalogs/ProjectTagNotifications')) },
-  { path: '/catalogos/notificaciones/etapas/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
+  { path: '/catalogos/notificaciones/etapas/', lazy: apiPage('/api/project/notifications/stages/', () => import('@/pages/Catalogs/ProjectStageNotifications')) },
   ...['productos', 'zonas', 'personas'].map((section) => ({
     path: `/catalogos/notificaciones/${section}/`,
     lazy: apiPage('/api/catalogs/notifications/', () => import('@/pages/Catalogs/Notifications')),
   })),
   { path: '/catalogos/productos/', lazy: apiPage('/api/catalogs/products/', () => import('@/pages/Catalogs/Products')) },
   { path: '/catalogos/estructura/', lazy: apiPage('/api/catalogs/structure/', () => import('@/pages/Catalogs/Structure')) },
+  { path: '/catalogos/project/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
   { path: '/catalogos/ventas/', lazy: apiPage('/api/catalogs/sales/', () => import('@/pages/Catalogs/Sales')) },
 
   { path: '/comisiones/', lazy: apiPage('/api/commissions/report/', () => import('@/pages/Commissions/Report')) },

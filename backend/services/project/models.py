@@ -15,6 +15,7 @@ class StageRole(models.TextChoices):
     BILLING = "billing", "Por facturar"
     DONE = "done", "Hecho"
     CANCELLED = "cancelled", "Cancelado"
+    IGNORE = "ignore", "Ignorada"
 
 
 TERMINAL_ROLES = {StageRole.DONE, StageRole.CANCELLED}

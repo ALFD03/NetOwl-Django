@@ -2,9 +2,6 @@ import { useState } from 'react';
 import { EyeOff, Pencil, Plus, Tags, X } from 'lucide-react';
 
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
-import { AppLayout } from '@/shared/layout/AppLayout';
-import { NotificationTabs } from '@/shared/layout/NotificationTabs';
-import { apiClient } from '@/shared/lib/api/client';
 import {
   ActionBar,
   ActionMessage,
@@ -22,12 +19,8 @@ import {
   type Column,
 } from '@/shared/ui';
 
+import { saveTagRules } from '../lib/catalogApi';
 import type { ProjectTagNotificationsProps, TagEntry } from '../types';
-
-const saveRules = async (tags: TagEntry[]) =>
-  (await apiClient.post<{ message: string }>('/api/project/catalog/tags/batch/', { tags })).data;
-
-type TagView = 'pending' | 'registered' | 'ignored';
 
 interface TagRow {
   name: string;
@@ -41,15 +34,17 @@ function TagList({
   title,
   tagRoles,
   onEdit,
+  allowCreate,
 }: {
   rows: TagRow[];
   title: string;
   tagRoles: ProjectTagNotificationsProps['tag_roles'];
   onEdit: (tag: TagEntry) => void;
+  allowCreate: boolean;
 }) {
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [role, setRole] = useState('');
-  const action = useAsyncAction(saveRules, {
+  const action = useAsyncAction(saveTagRules, {
     successMessage: (result) => result.message,
     errorMessage: 'No se pudieron guardar las reglas.',
   });
@@ -126,9 +121,11 @@ function TagList({
       icon={<Tags className="h-5 w-5" />}
       noPadding
       headerAction={
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => onEdit(EMPTY_RULE)}>
-          Nueva regla
-        </Button>
+        allowCreate && (
+          <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => onEdit(EMPTY_RULE)}>
+            Nueva regla
+          </Button>
+        )
       }
     >
       <div className="border-b border-slate-800 p-4">
@@ -195,48 +192,47 @@ function TagList({
 
 const EMPTY_RULE: TagEntry = { name: '', role: '' };
 
-export function ProjectTagNotificationsView({
-  tag_roles,
-  tags,
-  detected_tags,
-}: ProjectTagNotificationsProps) {
-  const [view, setView] = useState<TagView>('pending');
+interface TagSection {
+  key: string;
+  label: string;
+  rows: TagRow[];
+}
+
+export function ProjectTags({
+  sections,
+  tagRoles,
+  allowCreate = false,
+}: {
+  sections: TagSection[];
+  tagRoles: ProjectTagNotificationsProps['tag_roles'];
+  allowCreate?: boolean;
+}) {
+  const [view, setView] = useState(sections[0].key);
   const [draft, setDraft] = useState<TagEntry | null>(null);
-  const action = useAsyncAction(saveRules, {
+  const action = useAsyncAction(saveTagRules, {
     successMessage: (result) => result.message,
     errorMessage: 'No se pudo guardar la regla.',
   });
-  const lists = {
-    pending: { label: 'Por registrar', rows: detected_tags },
-    registered: { label: 'Registradas', rows: tags.filter(({ role }) => role !== 'ignore') },
-    ignored: { label: 'Ignoradas', rows: tags.filter(({ role }) => role === 'ignore') },
-  };
-  const current = lists[view];
+  const current = sections.find(({ key }) => key === view) ?? sections[0];
 
   return (
-    <AppLayout
-      subpage="Etiquetas"
-      toolbar={
-        <>
-          <NotificationTabs active="etiquetas" />
-          <ActionBar>
-            <ToggleGroup
-              activeKey={view}
-              options={Object.entries(lists).map(([key, { label, rows }]) => ({
-                key,
-                label: `${label} (${rows.length})`,
-              }))}
-              onChange={(key) => setView(key as TagView)}
-            />
-          </ActionBar>
-        </>
-      }
-    >
+    <div className="space-y-4">
+      <ActionBar>
+        <ToggleGroup
+          activeKey={current.key}
+          options={sections.map(({ key, label, rows }) => ({
+            key,
+            label: `${label} (${rows.length})`,
+          }))}
+          onChange={setView}
+        />
+      </ActionBar>
       <TagList
-        key={view}
+        key={current.key}
         rows={current.rows}
         title={`Etiquetas · ${current.label}`}
-        tagRoles={tag_roles}
+        tagRoles={tagRoles}
+        allowCreate={allowCreate}
         onEdit={(tag) => {
           action.reset();
           setDraft(tag);
@@ -268,7 +264,7 @@ export function ProjectTagNotificationsView({
                 aria-label="Tipo de etiqueta"
                 className={FILTER_TRIGGER_CLASS}
                 value={draft.role}
-                options={tag_roles}
+                options={tagRoles}
                 onChange={(role) => setDraft({ ...draft, role })}
               />
             </FilterField>
@@ -279,6 +275,6 @@ export function ProjectTagNotificationsView({
           </form>
         )}
       </Modal>
-    </AppLayout>
+    </div>
   );
 }

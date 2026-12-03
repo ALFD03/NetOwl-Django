@@ -2,6 +2,16 @@
 
 from core.exports import ExportSpec
 
+MAX_STAGE_ID = 2_147_483_647
+
+
+def external_stage_id(raw: str | None) -> int | None:
+    if raw and len(raw) <= 10 and raw.isascii() and raw.isdecimal():
+        value = int(raw)
+        if 0 < value <= MAX_STAGE_ID:
+            return value
+    return None
+
 EXPORT = ExportSpec(
     label="tareas de proyectos",
     columns={

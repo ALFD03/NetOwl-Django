@@ -75,10 +75,20 @@ export interface DetectedProjectTag {
   review: boolean;
 }
 
-export interface ProjectCatalogProps {
+export interface ProjectStageOptions {
   projects: SelectOption[];
   stage_roles: SelectOption[];
+}
+
+export interface ProjectCatalogProps extends ProjectStageOptions {
   stages: StageDraft[];
+  tag_roles: SelectOption[];
+  tags: TagEntry[];
+}
+
+export interface ProjectStageNotificationsProps extends ProjectStageOptions {
+  detected_stages: StageDraft[];
+  ignored_stages: StageDraft[];
 }
 
 export interface ProjectTagNotificationsProps {

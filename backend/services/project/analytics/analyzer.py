@@ -206,7 +206,7 @@ def run_project_analysis(month, progress):
         tasks[column] = tasks[column].map(parse_jsonb)
     geography = load_dimensions(db, tasks)
     rules = {tag.name_key: (tag.role, tag.name) for tag in ProjectTag.objects.all()}
-    stages = list(ProjectStage.objects.all())
+    stages = list(ProjectStage.objects.exclude(role=StageRole.IGNORE))
     result = {}
     for done, project in enumerate(ProjectKind, 1):
         print(f"Calculando {project.label.lower()} para {month}.")
