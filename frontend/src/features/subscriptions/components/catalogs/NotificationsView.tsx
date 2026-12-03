@@ -5,7 +5,7 @@ import { AlertTriangle, BookMarked, Briefcase, EyeOff, Link2, Network, Plus, Shi
 
 import { AppLayout } from '@/shared/layout/AppLayout';
 import { Button, DataTable, EmptyState, Modal, NeonContainer, SelectMenu, type Column } from '@/shared/ui';
-import { useCatalogs } from '@/features/subscriptions/hooks/useCatalogs';
+import { useNotificationsCatalog } from '../../hooks/catalogs/useNotificationsCatalog';
 import type {
   CatalogArea,
   CatalogIgnoredProduct,
@@ -87,7 +87,7 @@ const suggestedRole = (role: PendingPerson['role']) => ROLE_UI[role].short;
  * siguiente. Ir a la página del grupo obligaba a volver después de cada una.
  */
 export function NotificationsView({ pending, ignored, areas, options }: CatalogsNotificationsProps) {
-  const c = useCatalogs({ initialView: 'pendientes', sites: options.sites, states: options.states });
+  const c = useNotificationsCatalog(options.sites, options.states);
 
   // Selección de personas por registrar, por literal: es lo que las
   // identifica entre recargas. Lo que ya no está en la lista (se registró o
