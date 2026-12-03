@@ -1,26 +1,22 @@
 /** Portada de CRM del año elegido: tarjetas, tendencias y salud por etapa. */
 
-import { READONLY_TABLE, READONLY_TABLE_BODY, READONLY_TABLE_HEAD_STICKY } from '@/shared/ui/data/tableClasses';
 import {
   CheckCircle2, XCircle, Users, Activity,
-  Clock, AlertTriangle, Layers, BarChart2, Timer,
+  Clock, AlertTriangle, Layers, Timer,
 } from 'lucide-react';
 import {
   ActionBar,
   EquidistantTimeline,
   MetricCard,
-  Modal,
   NeonContainer,
-  Pagination,
   ProgressBar,
   SparklineCard,
-  METRIC_CHART,
-  usePagination,
   YearSelector,
 } from '@/shared/ui';
-import { LineChart } from '@/shared/charts';
-import { formatInteger, formatPeriodLabel } from '@/shared/utils';
+import { formatInteger } from '@/shared/utils';
 import type { useCrmDashboard } from '../hooks/useCrmDashboard';
+
+import { CrmHistoryModal } from './CrmHistoryModal';
 
 interface CrmDashboardViewProps {
   data: ReturnType<typeof useCrmDashboard>;
@@ -35,14 +31,9 @@ export function CrmDashboardView({ data }: CrmDashboardViewProps) {
     stats,
     trendCards,
     healthCards,
-    selectedTrend,
     setSelectedTrend,
-    modalChartData,
-    modalChartOptions,
   } = data;
 
-  const chartColor = selectedTrend ? METRIC_CHART[selectedTrend.color].line : undefined;
-  const pagination = usePagination(history);
 
   return (
     <>
@@ -150,62 +141,7 @@ export function CrmDashboardView({ data }: CrmDashboardViewProps) {
         </NeonContainer>
       </div>
 
-      <Modal
-        isOpen={!!selectedTrend}
-        onClose={() => setSelectedTrend(null)}
-        title={`Evolución Histórica: ${selectedTrend?.title || ''}`}
-        subtitle={`Volumen mensual de ${selectedTrend?.unitLabel || ''}`}
-        theme={selectedTrend?.color || 'blue'}
-        icon={<BarChart2 className="w-5 h-5 text-brand" />}
-        size="xl"
-      >
-        {selectedTrend && modalChartData && (
-          <div className="space-y-6">
-            <div className="bg-surface-primary p-6 rounded-3xl border border-slate-800 shadow-inner">
-              <LineChart data={modalChartData} options={modalChartOptions} />
-            </div>
-
-            <div className="bg-surface-primary border border-slate-800 rounded-3xl overflow-hidden shadow-inner">
-              <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  Desglose Numérico por Periodo
-                </span>
-                <span className="text-xs font-bold text-brand font-mono">
-                  {history.length} periodos evaluados
-                </span>
-              </div>
-              <Pagination state={pagination} position="arriba" />
-              <div className="max-h-60 overflow-auto custom-scrollbar">
-                <table className={READONLY_TABLE}>
-                  <thead className={READONLY_TABLE_HEAD_STICKY}>
-                    <tr>
-                      <th className="p-4">Periodo</th>
-                      <th className="p-4 text-right">Total Oportunidades</th>
-                      <th className="p-4 text-right">{selectedTrend.unitLabel}</th>
-                      <th className="p-4 text-right">Tasa del Periodo (%)</th>
-                    </tr>
-                  </thead>
-                  <tbody className={READONLY_TABLE_BODY}>
-                    {pagination.visible.map((row, idx) => {
-                      const countVal = Number(row[selectedTrend.countKey]) || 0;
-                      const rateVal = Number(row[selectedTrend.rateKey]) || 0;
-                      return (
-                        <tr key={idx} className="hover:bg-white/5 transition-colors">
-                          <td className="p-4 font-bold text-white">{formatPeriodLabel(String(row.report_period))}</td>
-                          <td className="p-4 text-right text-slate-400 font-mono">{formatInteger(row.total_opportunities)}</td>
-                          <td className="p-4 text-right font-black font-mono text-white">{formatInteger(countVal)}</td>
-                          <td className="p-4 text-right font-black font-mono" style={{ color: chartColor }}>{rateVal}%</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <Pagination state={pagination} />
-            </div>
-          </div>
-        )}
-      </Modal>
+      <CrmHistoryModal data={data} />
     </>
   );
 }

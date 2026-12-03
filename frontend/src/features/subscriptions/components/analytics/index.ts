@@ -1,6 +1,6 @@
 /** Barril de los bloques de la página de Analytics de suscripciones. */
 
-export { AnalyticsFilters, type DimensionKey } from './AnalyticsFilters';
+export { SubscriptionAnalyticsFilters, type DimensionKey } from './SubscriptionAnalyticsFilters';
 export { AnalyticsMetrics } from './AnalyticsMetrics';
 export { AnalyticsCharts } from './AnalyticsCharts';
 export { AnalyticsDimensionTable, type AnalyticsDimensionTableProps } from './AnalyticsDimensionTable';

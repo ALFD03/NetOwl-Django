@@ -1,8 +1,6 @@
 /** Filtros de Analytics de soporte: periodo, grupo de trabajo y dimensión. */
 
-import { Calendar } from 'lucide-react';
-
-import { PeriodSelector, ToggleGroup } from '@/shared/ui';
+import { AnalyticsFilters, ToggleGroup } from '@/shared/ui';
 import { formatInteger } from '@/shared/utils';
 import { SUPPORT_DIMENSION_LABELS } from '../../lib/supportMetrics';
 import { SUPPORT_DIMENSIONS, type SupportDimension, type SupportGroupOption } from '../../types';
@@ -19,17 +17,6 @@ interface Props {
   onDimensionChange: (dimension: SupportDimension) => void;
 }
 
-function LabelledToggle({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex w-full min-w-0 items-center gap-1 rounded-2xl border border-slate-700/50 bg-surface-secondary p-1.5 shadow-2xl sm:w-auto sm:max-w-full">
-      <span className="shrink-0 border-r border-slate-800 px-3 text-[10px] font-black uppercase text-slate-500">
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}
-
 export function SupportAnalyticsFilters({
   periods,
   selectedPeriod,
@@ -41,35 +28,29 @@ export function SupportAnalyticsFilters({
   onDimensionChange,
 }: Props) {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-4">
-      <PeriodSelector
-        label="Periodo"
-        icon={<Calendar className="h-4 w-4 text-brand" />}
-        value={selectedPeriod}
-        options={periods}
-        onChange={onPeriodChange}
-      />
-
+    <AnalyticsFilters
+      periods={periods}
+      selectedPeriod={selectedPeriod}
+      onPeriodChange={onPeriodChange}
+    >
       {groups.length > 0 && (
-        <LabelledToggle label="Grupo">
-          <ToggleGroup
-            options={groups.map((group) => ({
-              key: group.key,
-              label: `${group.label} · ${formatInteger(group.totalTickets)}`,
-            }))}
-            activeKey={selectedGroup}
-            onChange={onGroupChange}
-          />
-        </LabelledToggle>
+        <ToggleGroup
+          label="Grupo"
+          options={groups.map((group) => ({
+            key: group.key,
+            label: `${group.label} · ${formatInteger(group.totalTickets)}`,
+          }))}
+          activeKey={selectedGroup}
+          onChange={onGroupChange}
+        />
       )}
 
-      <LabelledToggle label="Dimensión">
-        <ToggleGroup
-          options={SUPPORT_DIMENSIONS.map((key) => ({ key, label: SUPPORT_DIMENSION_LABELS[key] }))}
-          activeKey={selectedDimension}
-          onChange={(key) => onDimensionChange(key as SupportDimension)}
-        />
-      </LabelledToggle>
-    </div>
+      <ToggleGroup
+        label="Dimensión"
+        options={SUPPORT_DIMENSIONS.map((key) => ({ key, label: SUPPORT_DIMENSION_LABELS[key] }))}
+        activeKey={selectedDimension}
+        onChange={(key) => onDimensionChange(key as SupportDimension)}
+      />
+    </AnalyticsFilters>
   );
 }
