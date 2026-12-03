@@ -1,8 +1,27 @@
+import { readdirSync } from 'node:fs';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import prettier from 'eslint-config-prettier';
+
+const modules = readdirSync(new URL('./src/features/', import.meta.url), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+const pages = {
+  regex: '^(?:@/|(?:\\.\\.?/)+)pages(?:/|$)',
+  message: 'Solo app/ importa páginas.',
+};
+const features = {
+  regex: '^(?:@/|(?:\\.\\.?/)+)features(?:/|$)',
+  message: 'shared/ no puede importar de features/.',
+};
+const app = {
+  regex: '^(?:@/|(?:\\.\\.?/)+)app(?:/|$)',
+  message: 'app/ solo se usa en el arranque de la SPA.',
+};
+const restrict = (...patterns) => ['error', { patterns }];
 
 export default tseslint.config(
   { ignores: ['static/dist', 'node_modules'] },
@@ -43,46 +62,24 @@ export default tseslint.config(
       // sea una cascada de renders.
       'react-hooks/set-state-in-effect': 'warn',
 
-      // La regla de capas de src/README.md, hasta ahora sostenida solo por
-      // disciplina. Un feature no importa otro feature, y `shared/` no sabe que
-      // los features existen: lo comun se promueve, no se cruza.
-      'no-restricted-imports': ['error', {
-        patterns: [
-          {
-            group: ['@/pages/*', '**/pages/*'],
-            message: 'pages/ solo lo importan las rutas de app/.',
-          },
-        ],
-      }],
+      'no-restricted-imports': restrict(pages, app),
     },
   },
   {
-    // app/ registra las rutas: es el único que importa páginas.
     files: ['src/app/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': 'off' },
   },
   {
-    // `shared/` es la capa de abajo: no puede conocer los features.
     files: ['src/shared/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': ['error', {
-        patterns: [{
-          group: ['@/features/*', '**/features/*'],
-          message: 'shared/ no puede importar de features/: promueve lo comun a shared/.',
-        }],
-      }],
-    },
+    rules: { 'no-restricted-imports': restrict(pages, app, features) },
   },
-  ...['subscriptions', 'crm', 'support', 'imports', 'config'].map((dominio) => ({
-    // Cada feature solo puede importar de si mismo y de shared/.
-    files: [`src/features/${dominio}/**/*.{ts,tsx}`],
+  ...modules.map((module) => ({
+    files: [`src/features/${module}/**/*.{ts,tsx}`],
     rules: {
-      'no-restricted-imports': ['error', {
-        patterns: [{
-          group: ['@/features/*', '!@/features/' + dominio, '!@/features/' + dominio + '/**'],
-          message: 'Un feature no importa otro feature: promueve lo comun a shared/.',
-        }],
-      }],
+      'no-restricted-imports': restrict(pages, app, {
+        regex: `^(?:@/features/|(?:\\.\\.?/)+(?:features/)?)(?:${modules.filter((name) => name !== module).join('|')})(?:/|$)`,
+        message: 'Usa shared/ para código común entre módulos.',
+      }),
     },
   })),
   prettier,

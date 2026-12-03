@@ -292,8 +292,9 @@ Vistas: `SubscriptionResultsView`, `SubscriptionPeriodDetail`, `LifetimeView`,
 bloques de `analytics/` y `dashboard/`.
 
 Hooks: `useSubscriptionDashboard`, `useSubscriptionsAnalyticsData`,
-`useSubscriptionResults`, `useSubscriptionEtaReport`, `useEtaManagement`,
-`useSalesReportData`, `useBusinessUnitsData`, `useDayMetrics`, `useCatalogs`, y los
+`useSubscriptionResults`, `useEtaManagement`,
+`useSalesReportData`, `useBusinessUnitsData`, `useDayMetrics`, los hooks de cada
+catálogo en `hooks/catalogs/` con `useCatalogActions` para las escrituras, y los
 hooks de página (`useSalesReportPage`, `useBusinessUnitsPage`, `useEtaReportPage`,
 `useSubscriptionsAnalyticsPage`) que dejan las páginas como cascarones.
 
