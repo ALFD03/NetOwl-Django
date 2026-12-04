@@ -1,20 +1,21 @@
 /** Los formularios de alta que abre Notificaciones: nombre ignorado, plan, zona y persona de ventas. */
 
-import { BookMarked, Briefcase, EyeOff, Network } from 'lucide-react';
+import { Briefcase, EyeOff } from 'lucide-react';
 
 import { Modal } from '@/shared/ui';
 import type { CatalogsNotificationsProps } from '@/features/subscriptions/types';
-import { send, type CatalogsState } from './CatalogCommon';
-import { PlanForm } from './ProductForms';
+import { PlanModal, ZoneModal } from './ProductAndZoneModals';
+import { send } from './CatalogCommon';
+import type { useNotificationsCatalog } from '../../hooks/catalogs/useNotificationsCatalog';
 import { MembershipForm } from './SalesForms';
-import { IgnoredForm, ZoneForm } from './StructureForms';
+import { IgnoredForm } from './StructureForms';
 
 export function NotificationFormModals({
   c,
   areas,
   options,
 }: {
-  c: CatalogsState;
+  c: ReturnType<typeof useNotificationsCatalog>;
   areas: CatalogsNotificationsProps['areas'];
   options: CatalogsNotificationsProps['options'];
 }) {
@@ -41,50 +42,24 @@ export function NotificationFormModals({
         )}
       </Modal>
 
-      <Modal
-        isOpen={Boolean(c.planDraft)}
-        onClose={c.closeForms}
-        title="Nuevo plan del catálogo"
-        subtitle="Única clasificación del producto: de aquí la leen los análisis y el reporte ETA"
-        icon={<BookMarked className="h-5 w-5 text-purple-400" />}
-        theme="purple"
-      >
-        {c.planDraft && (
-          <PlanForm
-            value={c.planDraft}
-            technologies={options.technologies}
-            personTypes={options.personTypes}
-            regulators={options.regulators}
-            saving={c.saving}
-            onChange={(patch) => c.setPlanDraft({ ...c.planDraft!, ...patch })}
-            onSubmit={(e) => send(e, () => c.save('planes', { ...c.planDraft }))}
-            onClose={c.closeForms}
-          />
-        )}
-      </Modal>
+      <PlanModal
+        draft={c.planDraft}
+        setDraft={c.setPlanDraft}
+        actions={c}
+        technologies={options.technologies}
+        personTypes={options.personTypes}
+        regulators={options.regulators}
+      />
 
-      <Modal
-        isOpen={Boolean(c.zoneDraft)}
-        onClose={c.closeForms}
-        title="Nueva zona"
-        subtitle="Nodo de red: site, estado y coordinador por los que se agrupa"
-        icon={<Network className="h-5 w-5 text-sky-400" />}
-        theme="blue"
-      >
-        {c.zoneDraft && (
-          <ZoneForm
-            value={c.zoneDraft}
-            sites={options.sites}
-            states={options.states}
-            coordinators={options.coordinators}
-            technologies={options.technologies}
-            saving={c.saving}
-            onChange={(patch) => c.setZoneDraft({ ...c.zoneDraft!, ...patch })}
-            onSubmit={(e) => send(e, () => c.save('zonas', { ...c.zoneDraft }))}
-            onClose={c.closeForms}
-          />
-        )}
-      </Modal>
+      <ZoneModal
+        draft={c.zoneDraft}
+        setDraft={c.setZoneDraft}
+        actions={c}
+        sites={options.sites}
+        states={options.states}
+        coordinators={options.coordinators}
+        technologies={options.technologies}
+      />
 
       <Modal
         isOpen={Boolean(c.personDraft)}

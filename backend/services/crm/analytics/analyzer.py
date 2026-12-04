@@ -2,7 +2,7 @@
 
 Por cada mes construye las cuatro poblaciones (creadas, ganadas, perdidas y
 pendientes), la poblacion en riesgo y los movimientos, llama al calculo de
-metricas y guarda el resultado. Al final recalcula el promedio global.
+metricas y guarda el resultado.
 
 Quien parte la base en esas poblaciones es `populations.py`, compartido con las
 metricas diarias: el corte del mes y el corte del dia N tienen que significar lo
@@ -20,7 +20,6 @@ from core.tables import upsert
 from . import tables
 from .day_metrics import build_crm_day_metrics
 from .dimensions import build_crm_dimension_rows, save_dimensions
-from .metrics import average_closes
 from .populations import build_populations, prepare_data
 
 logger = logging.getLogger(__name__)
@@ -71,13 +70,6 @@ def _save_close(db: DBConnector, period: str, m: dict) -> None:
         upsert(cur, tables.CLOSE_HISTORY, [row])
 
 
-def _save_global(db: DBConnector, global_summary: dict, time_by_stage: list, effectiveness: list) -> None:
-    """Guarda la fila única con el promedio de todos los periodos."""
-    row = {"id": 1, "resumen_global": global_summary, "tiempo_por_etapa": time_by_stage, "efectividad": effectiveness}
-    with db.transaction() as cur:
-        upsert(cur, tables.GLOBAL_METRICS, [row])
-
-
 def run_crm_analysis(
     period_str: str | None = None,
     progress: Callable[[int, int, str], None] | None = None,
@@ -122,19 +114,6 @@ def run_crm_analysis(
             build_crm_day_metrics(p, db=db, data=data, progress=progress)
 
         all_summaries[p] = m
-
-    # 4. Calcular promedio acumulado global
-    if all_summaries:
-        global_avg_summary = average_closes(list(all_summaries.values()))
-
-        # Último conjunto de efectividad y tiempos por etapa
-        last_summary = list(all_summaries.values())[0]
-        _save_global(
-            db,
-            global_avg_summary,
-            last_summary.get("tiempo_por_etapa", []),
-            last_summary.get("efectividad", [])
-        )
 
     print("✅ ANÁLISIS DE CRM COMPLETADO CON ÉXITO.\n")
     return all_summaries

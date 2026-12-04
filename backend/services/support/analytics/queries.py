@@ -91,68 +91,27 @@ def get_support_close_history(periods: list[str] | None = None) -> list[dict]:
         return []
 
 
-def get_support_metric_totals(only: str | None = None) -> dict:
-    """El dashboard de empresa: promedio de todos los periodos, más su serie.
+def get_support_metric_totals(periods: list[str]) -> dict:
+    """El dashboard de empresa sobre los periodos dados: su promedio, el de cada grupo y la serie.
 
-    Con `solo`, el mismo bloque construido con ese periodo y nada mas: es el
-    dashboard de quien no ve todos los periodos (`services/config/periods.py`).
+    El total sale de los cierres y cada grupo de sus filas de la dimensión
+    `grupo_trabajo`, ya persistidas; los dos pasan por `average_blocks`.
     """
-    if only:
-        return _period_metric_totals(only)
-    db = DBConnector()
-    try:
-        df = db.query(f"""
-            SELECT resumen_global, por_grupo_trabajo, periodos_evaluados
-            FROM {DB_SCHEMA}.{TableNames.SUPPORT_GLOBAL_METRICS}
-            WHERE id = 1
-        """)
-
-        summary: dict = {}
-        by_group: dict = {}
-        evaluated_periods = 0
-
-        if not df.empty:
-            row = df.iloc[0]
-            summary = parse_jsonb(row["resumen_global"]) or {}
-            by_group = parse_jsonb(row["por_grupo_trabajo"]) or {}
-            evaluated_periods = int(row["periodos_evaluados"] or 0)
-
-        return {
-            "periodos_evaluados": evaluated_periods,
-            "resumen_global": summary,
-            "por_grupo_trabajo": by_group,
-            "historico_tendencias": get_support_close_history(),
-        }
-    except Exception:
-        logger.exception("Error al consultar métricas globales de soporte")
-        return {
-            "periodos_evaluados": 0,
-            "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": [],
-        }
-
-
-def _period_metric_totals(period: str) -> dict:
-    """`get_support_metric_totals` sobre un solo periodo, con la misma forma.
-
-    El total sale del cierre del periodo y cada grupo de su fila de la
-    dimension `grupo_trabajo`, ya persistida; los dos pasan por
-    `average_blocks` para que las claves sean exactamente las del global.
-    """
-    historical = get_support_close_history([period])
+    historical = get_support_close_history(periods) if periods else []
     if not historical:
         return {
             "periodos_evaluados": 0,
             "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": [],
         }
-    block = {k: v for k, v in historical[0].items() if k != "periodo_reporte"}
-    by_group = {
-        row["grupo_trabajo"]: average_blocks([row["metricas"]])
-        for row in get_support_dimension_metrics(period, dimension=GROUP_DIM)
-    }
+    blocks = [{k: v for k, v in row.items() if k != "periodo_reporte"} for row in historical]
+    groups: dict[str, list[dict]] = {}
+    for row in historical:
+        for dim_row in get_support_dimension_metrics(row["periodo_reporte"], dimension=GROUP_DIM):
+            groups.setdefault(dim_row["grupo_trabajo"], []).append(dim_row["metricas"])
     return {
-        "periodos_evaluados": 1,
-        "resumen_global": average_blocks([block]),
-        "por_grupo_trabajo": by_group,
+        "periodos_evaluados": len(historical),
+        "resumen_global": average_blocks(blocks),
+        "por_grupo_trabajo": {group: average_blocks(rows) for group, rows in groups.items()},
         "historico_tendencias": historical,
     }
 

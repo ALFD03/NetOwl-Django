@@ -6,6 +6,7 @@ export { TextField, type TextFieldProps } from './TextField';
 export { MonthPicker } from './MonthPicker';
 export { DatePicker } from './DatePicker';
 export { PeriodSelector } from './PeriodSelector';
+export { YearSelector } from './YearSelector';
 export { SelectMenu, type SelectOption } from './SelectMenu';
 export { useAnchoredPanel } from './useAnchoredPanel';
 export { DayProgressBar } from './DayProgressBar';

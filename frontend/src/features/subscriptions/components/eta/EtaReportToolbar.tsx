@@ -1,197 +1,45 @@
 /** Barra del reporte ETA: periodo, tasas del BCV, exportación y bloqueo del mes. */
 
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle, Calendar, DollarSign, Loader2, Lock, RefreshCw, Settings, TrendingUp, Unlock,
-} from 'lucide-react';
+import { AlertTriangle, Calendar, Lock, Settings, Unlock } from 'lucide-react';
 
-import { cn } from '@/shared/lib/cn';
-import { FilterField, PeriodSelector, StatusMessage } from '@/shared/ui';
+import { PERMISSIONS } from '@/shared/constants/permissions';
+import { usePermissions } from '@/shared/hooks/usePermissions';
+import { Button, PeriodSelector, StatusMessage } from '@/shared/ui';
+import { BcvRateField, CurrentRateField } from './BcvRateFields';
 import { EtaFormsExportButton } from './EtaFormsExportButton';
 import { useCurrentBcvRate } from '../../hooks/useCurrentBcvRate';
-import type { EtaForms } from '@/shared/types/subscriptions';
+import type { SubscriptionEtaReportResponse } from '@/shared/types/subscriptions';
 
 interface EtaReportToolbarProps {
   period: string;
   periods: string[];
   onPeriodChange: (period: string) => void;
-  /** Only shown once a report has been successfully computed. */
-  showLockToggle: boolean;
-  isLocked: boolean;
+  report?: SubscriptionEtaReportResponse;
   isSaving: boolean;
   onToggleLock: () => void;
-  /** Las tres hojas del formulario de la reguladora, si el periodo las trae. */
-  forms?: EtaForms;
-  /** Planes que cuentan en el reporte pero todavía no se declaran. */
-  withoutRegulatory?: string[];
-  /** Tasa guardada para el periodo. `0` = todavía sin fijar. */
-  rate: number;
-  /** De dónde salió: el día que publicó el BCV, o «Escrita a mano». */
-  rateSource?: string;
-  /** Por qué no hay tasa, cuando la consulta automática falló. */
-  rateNotice?: string;
   onRateChange: (rate: number) => void;
   /** Vuelve a pedirle la tasa al BCV, pisando la guardada. */
   onRateFetch: () => Promise<void>;
-}
-
-/**
- * La tasa del mes: la que trae el BCV, corregible a mano.
- *
- * El reporte la consulta solo la primera vez que hace falta —la tasa del
- * primer día publicado de un mes pasado ya no cambia—, así que aquí solo se
- * enseña, con dos escapes: teclearla, cuando hay que declarar y el servicio no
- * responde, y volver a consultarla, cuando se tecleó de más o el servicio ya
- * responde.
- *
- * Se guarda al salir del campo y no en cada pulsación: cada guardado es una
- * escritura, y guardar «3», «36», «36,5» de camino a «36,50» dejaría en la base
- * de datos tres tasas que nadie quiso.
- */
-function BcvRateField({
-  rate,
-  rateSource,
-  onRateChange,
-  onRateFetch: onFetchRate,
-}: {
-  rate: number;
-  rateSource?: string;
-  onRateChange: (rateValue: number) => void;
-  onRateFetch: () => Promise<void>;
-}) {
-  const [text, setText] = useState(rate ? String(rate) : '');
-  const [fetching, setFetching] = useState(false);
-
-  // El periodo cambia y con él su tasa: el campo tiene que seguir al reporte,
-  // no quedarse con lo que se tecleó para el mes anterior. Se ajusta durante
-  // el renderizado y no en un efecto, que provocaría una pintada de más con el
-  // valor viejo antes de corregirse.
-  const [viewedRate, setViewedRate] = useState(rate);
-  if (rate !== viewedRate) {
-    setViewedRate(rate);
-    setText(rate ? String(rate) : '');
-  }
-
-  const confirm = () => {
-    // La coma es lo que se teclea en español y `Number` no la entiende.
-    const value = Number(text.replace(',', '.'));
-    if (!Number.isFinite(value) || value < 0) {
-      setText(rate ? String(rate) : '');
-      return;
-    }
-    if (value !== rate) onRateChange(value);
-  };
-
-  const fetchData = async () => {
-    setFetching(true);
-    try {
-      await onFetchRate();
-    } finally {
-      setFetching(false);
-    }
-  };
-
-  return (
-    <FilterField
-      label="Tasa BCV"
-      icon={<DollarSign className="h-4 w-4 text-brand" />}
-      title={[
-        'Tasa del BCV con la que se declara la renta básica de este mes.',
-        rateSource ? `Origen: ${rateSource}.` : 'Sin fijar: las rentas se exportan vacías.',
-      ].join(' ')}
-    >
-      <input
-        type="text"
-        inputMode="decimal"
-        aria-label="Tasa del BCV"
-        value={text}
-        placeholder="Sin fijar"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={confirm}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-        className="w-24 min-w-0 flex-1 bg-transparent px-4 py-2.5 text-xs font-bold text-white placeholder-slate-500 outline-none sm:flex-none"
-      />
-      <button
-        type="button"
-        onClick={fetchData}
-        disabled={fetching}
-        title="Volver a consultar la tasa del BCV para este mes"
-        aria-label="Volver a consultar la tasa del BCV"
-        className="border-l border-slate-700/50 px-3 py-2.5 text-slate-400 transition-colors hover:text-white disabled:opacity-50"
-      >
-        <RefreshCw className={cn('h-4 w-4', fetching && 'animate-spin')} />
-      </button>
-    </FilterField>
-  );
-}
-
-/**
- * La tasa de hoy, al lado de la del mes.
- *
- * Se enseña sin poder editarla, y es la diferencia con la del mes: aquella es
- * un dato del periodo que se declara y se puede corregir a mano; esta es lo
- * que el BCV publica hoy, y escribirla a mano no querría decir nada. Solo sirve
- * para dos cosas: comparar de un vistazo cuánto se ha movido desde que se
- * declaró, y exportar el formulario valorado a día de hoy.
- */
-function CurrentRateField({
-  rate,
-  source,
-  loading,
-  onReload,
-}: {
-  rate: number;
-  source: string;
-  loading: boolean;
-  onReload: () => Promise<void>;
-}) {
-  return (
-    <FilterField
-      label="Tasa hoy"
-      icon={<TrendingUp className="h-4 w-4 text-brand" />}
-      title={[
-        'Última tasa publicada por el BCV. No es la que declara el periodo:',
-        'sirve para exportar el formulario valorado a día de hoy.',
-        source ? `Origen: ${source}.` : '',
-      ].filter(Boolean).join(' ')}
-    >
-      <span className="flex-1 px-4 py-2.5 text-xs font-bold text-white sm:flex-none">
-        {rate > 0 ? rate.toLocaleString('es-VE', { maximumFractionDigits: 4 }) : '—'}
-      </span>
-      <button
-        type="button"
-        onClick={() => { void onReload(); }}
-        disabled={loading}
-        title="Volver a consultar la tasa vigente del BCV"
-        aria-label="Volver a consultar la tasa vigente del BCV"
-        className="border-l border-slate-700/50 px-3 py-2.5 text-slate-400 transition-colors hover:text-white disabled:opacity-50"
-      >
-        <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
-      </button>
-    </FilterField>
-  );
 }
 
 export function EtaReportToolbar({
   period,
   periods,
   onPeriodChange,
-  showLockToggle,
-  isLocked,
+  report,
   isSaving,
   onToggleLock,
-  forms,
-  withoutRegulatory: withoutRegulator,
-  rate,
-  rateSource,
-  rateNotice: rateWarning,
   onRateChange,
   onRateFetch: onFetchRate,
 }: EtaReportToolbarProps) {
   // La tasa vigente no se guarda en ninguna parte: no es un dato del periodo,
   // cambia cada día y su sitio es la pantalla, no la tabla del reporte.
   const currentRate = useCurrentBcvRate();
+  const canManage = usePermissions().can(PERMISSIONS.MANAGE_ETA);
+  const showActions = report?.status === 'success';
+  const isLocked = report?.is_locked;
+  const rateWarning = report?.bcv_rate_warning;
 
   return (
     <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -202,14 +50,20 @@ export function EtaReportToolbar({
           value={period}
           options={periods}
           onChange={onPeriodChange}
+          disabled={isSaving}
         />
 
-        <BcvRateField
-          rate={rate}
-          rateSource={rateSource}
-          onRateChange={onRateChange}
-          onRateFetch={onFetchRate}
-        />
+        {report && (
+          <BcvRateField
+            key={period}
+            rate={report.bcv_rate ?? 0}
+            rateSource={report.bcv_rate_source}
+            disabled={isSaving}
+            readOnly={!canManage}
+            onRateChange={onRateChange}
+            onRateFetch={onFetchRate}
+          />
+        )}
 
         <CurrentRateField
           rate={currentRate.rate}
@@ -218,43 +72,37 @@ export function EtaReportToolbar({
           onReload={currentRate.reload}
         />
 
-        <Link
-          to={`/subscriptions/eta-report/config/?period=${period}`}
-          className="flex items-center gap-2 rounded-2xl border border-slate-700/50 bg-surface-secondary px-5 py-2.5 text-[10px] font-black uppercase tracking-wider text-slate-300 shadow-2xl transition-colors hover:text-white"
-        >
-          <Settings className="h-4 w-4 text-brand" /> Gestionar Maestro
-        </Link>
+        {canManage && (
+          <Link
+            to={`/subscriptions/eta-report/config/?period=${period}`}
+            className="flex items-center gap-2 rounded-2xl border border-slate-700/50 bg-surface-secondary px-5 py-2.5 text-[10px] font-black uppercase tracking-wider text-slate-300 shadow-2xl transition-colors hover:text-white"
+          >
+            <Settings className="h-4 w-4 text-brand" /> Gestionar Maestro
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
-        {showLockToggle && (
+        {showActions && !isSaving && (
           <EtaFormsExportButton
-            forms={forms}
+            forms={report.forms}
             period={period}
-            rate={rate}
+            rate={report.bcv_rate ?? 0}
             currentRate={currentRate.rate}
             currentRateSource={currentRate.source}
-            withoutRegulatory={withoutRegulator}
+            withoutRegulatory={report.plans_without_regulator}
           />
         )}
 
-        {showLockToggle && (
-          <button
-            type="button"
+        {showActions && canManage && (
+          <Button
+            variant={isLocked ? 'outline' : 'primary'}
             onClick={onToggleLock}
-            disabled={isSaving}
-            className={cn(
-              'flex items-center gap-2 rounded-2xl px-6 py-2.5 text-[10px] font-black uppercase tracking-widest shadow-xl transition-all',
-              isLocked
-                ? 'border border-rose-500/30 bg-rose-500/20 text-rose-400'
-                : 'bg-emerald-500 text-white shadow-emerald-500/20 hover:bg-emerald-400',
-            )}
+            isLoading={isSaving}
+            icon={isLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
           >
-            {isSaving
-              ? <Loader2 className="h-4 w-4 animate-spin" />
-              : isLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-            {isLocked ? 'Reporte Bloqueado' : 'Cerrar y Bloquear Mes'}
-          </button>
+            {isLocked ? 'Desbloquear mes' : 'Cerrar y bloquear mes'}
+          </Button>
         )}
       </div>
 
@@ -264,7 +112,10 @@ export function EtaReportToolbar({
       <StatusMessage
         status={
           rateWarning || currentRate.warning
-            ? { type: 'warning', text: [rateWarning, currentRate.warning].filter(Boolean).join(' ') }
+            ? {
+                type: 'warning',
+                text: [rateWarning, currentRate.warning].filter(Boolean).join(' '),
+              }
             : null
         }
         icon={<AlertTriangle />}

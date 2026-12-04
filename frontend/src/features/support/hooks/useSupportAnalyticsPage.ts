@@ -43,7 +43,7 @@ export function useSupportAnalyticsPage(props: SupportAnalyticsProps) {
   const { availableDays, totalDays, selectedDay, selectDay } = useDayCuts(dayMetrics);
   const period = selectedPeriod || props.analyticsData?.period || '';
 
-  const { payload } = useDayPayload<SupportDayPayload>({
+  const breakdown = useDayPayload<SupportDayPayload>({
     url: SUPPORT_DAY_METRICS_URL,
     period,
     day: selectedDay,
@@ -61,6 +61,7 @@ export function useSupportAnalyticsPage(props: SupportAnalyticsProps) {
       : null,
   });
 
+  const { payload } = breakdown;
   const data = useSupportAnalytics(
     {
       ...props,
@@ -110,5 +111,6 @@ export function useSupportAnalyticsPage(props: SupportAnalyticsProps) {
     series: groupSeries ?? dayMetrics?.series,
     groupSeries,
     previous,
+    breakdown,
   };
 }

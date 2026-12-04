@@ -1,82 +1,74 @@
-/** El reporte de la reguladora con sus acciones: bloquear el mes y fijar o consultar la tasa del BCV. */
-
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 import { getApiErrorMessage } from '@/shared/lib/api/client';
 import { subscriptionsApi } from '@/shared/lib/api/subscriptions';
 
 import type { SubscriptionEtaReportResponse } from '../types';
-import { useSubscriptionEtaReport } from './useSubscriptionEtaReport';
 
-export function useEtaReportPage(etaData: SubscriptionEtaReportResponse) {
-  const [saving, setSaving] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState(etaData?.period ?? '');
-  const { data, loading, fetchReport, setData } = useSubscriptionEtaReport(
-    etaData ?? null,
-    selectedPeriod,
+export function useEtaReportPage(initial: SubscriptionEtaReportResponse) {
+  const [period, setPeriod] = useState(initial.period ?? '');
+  const client = useQueryClient();
+  const key = ['subscriptions', 'eta', period];
+  const report = useQuery<SubscriptionEtaReportResponse>({
+    queryKey: key,
+    queryFn: async () => {
+      const result = await subscriptionsApi.getEtaReport(period);
+      return { ...result, period: result.period ?? period };
+    },
+    initialData: initial.period === period ? initial : undefined,
+    enabled: Boolean(period),
+  });
+  const data = report.data?.period === period ? report.data : undefined;
+  const lock = useAsyncAction(
+    async () => {
+      if (!data || data.status !== 'success') return;
+      await subscriptionsApi.lockEtaReport({ period, lock: !data.is_locked });
+      await report.refetch({ throwOnError: true });
+    },
+    {
+      successMessage: () => 'Estado del reporte actualizado.',
+      errorMessage: 'No se pudo actualizar el bloqueo del reporte.',
+    },
   );
-
-  const toggleLock = async () => {
-    setSaving(true);
-    try {
-      await subscriptionsApi.lockEtaReport({ period: selectedPeriod, lock: !data.is_locked });
-      fetchReport(selectedPeriod, true);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /**
-   * Guarda la tasa del mes y la refleja sin recargar el reporte.
-   *
-   * Cambiar la tasa no cambia el reporte: los formularios guardan el precio en
-   * divisa y la conversión a bolívares la hace el exportador. Por eso se
-   * actualiza el estado local en vez de volver a pedir el periodo entero, que
-   * en un mes sin bloquear es el pipeline completo.
-   */
-  const changeRate = async (rate: number) => {
-    const response = await subscriptionsApi.setEtaRate({ period: selectedPeriod, rate });
-    setData({
-      ...data,
-      bcv_rate: response.bcv_rate,
-      bcv_rate_source: response.bcv_rate_source,
-      bcv_rate_warning: '',
-    });
-  };
-
-  /**
-   * Vuelve a pedirle la tasa al BCV.
-   *
-   * El fallo se guarda como aviso en vez de propagarse: el servicio de tasas
-   * es un tercero, que esté caído no rompe el reporte, y el motivo —no se pudo
-   * contactar, o el BCV no publicó esos días— es lo que dice si hay que
-   * reintentar o escribirla a mano.
-   */
-  const fetchRate = async () => {
-    try {
-      const response = await subscriptionsApi.fetchEtaRate(selectedPeriod);
-      setData({
-        ...data,
-        bcv_rate: response.bcv_rate,
-        bcv_rate_source: response.bcv_rate_source,
-        bcv_rate_warning: '',
-      });
-    } catch (error) {
-      setData({
-        ...data,
-        bcv_rate_warning: getApiErrorMessage(error, 'No se pudo consultar la tasa del BCV.'),
-      });
-    }
-  };
+  const rate = useAsyncAction(
+    async (value?: number) => {
+      if (!data) return;
+      const response =
+        value === undefined
+          ? await subscriptionsApi.fetchEtaRate(period)
+          : await subscriptionsApi.setEtaRate({ period, rate: value });
+      client.setQueryData<SubscriptionEtaReportResponse>(
+        key,
+        (current) =>
+          current && {
+            ...current,
+            bcv_rate: response.bcv_rate,
+            bcv_rate_source: response.bcv_rate_source,
+            bcv_rate_warning: '',
+          },
+      );
+    },
+    {
+      successMessage: () => 'Tasa del BCV actualizada.',
+      errorMessage: 'No se pudo actualizar la tasa del BCV.',
+    },
+  );
 
   return {
     data,
-    loading,
-    saving,
-    selectedPeriod,
-    setSelectedPeriod,
-    toggleLock,
-    changeRate,
-    fetchRate,
+    period,
+    periods: report.data?.periods ?? initial.periods ?? [],
+    loading: report.isLoading,
+    error: report.error ? getApiErrorMessage(report.error, 'No se pudo cargar el reporte.') : null,
+    retry: report.refetch,
+    goToPeriod: (next: string) => {
+      lock.reset();
+      rate.reset();
+      setPeriod(next);
+    },
+    lock,
+    rate,
   };
 }

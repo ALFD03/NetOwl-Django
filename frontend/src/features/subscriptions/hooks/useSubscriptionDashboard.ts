@@ -1,8 +1,8 @@
 /**
  * Estado y series del dashboard de suscripciones.
  *
- * Calcula las medias de todos los periodos y arma los datos de los tres gráficos
- * de la portada.
+ * Calcula las medias de los meses del año elegido y arma los datos de los
+ * gráficos de la portada. El rendimiento del año ya viene calculado del servidor.
  */
 
 import { CHART_PALETTE } from '@/shared/constants/theme';
@@ -11,9 +11,12 @@ import { formatPeriodLabel } from '@/shared/utils';
 import { getDoughnutOptions, handleHover, type DoughnutHoverValue } from '@/shared/charts';
 import { buildRecoveryBalanceData, buildRecoveryBalanceOptions, buildChurnData, buildGrowthData, buildZoneDonut } from '@/features/subscriptions/charts/dashboardCharts';
 import type { SubscriptionDashboardProps } from '@/features/subscriptions/types';
+import { useVisit } from '@/shared/page/PageData';
 import { useTargets } from '@/features/subscriptions/hooks/useTargets';
 
-export function useSubscriptionDashboard({ closings, dimensions = {} }: SubscriptionDashboardProps) {
+export function useSubscriptionDashboard({ years, year, closings, year_summary, dimensions = {} }: SubscriptionDashboardProps) {
+  const visit = useVisit();
+  const changeYear = (next: string) => visit({ year: next });
   const [hoveredChurnZone, setHoveredChurnZone] = useState<DoughnutHoverValue | null>(null);
   const [hoveredGrowthZone, setHoveredGrowthZone] = useState<DoughnutHoverValue | null>(null);
   const reversed = useMemo(() => [...closings].reverse(), [closings]);
@@ -61,5 +64,5 @@ export function useSubscriptionDashboard({ closings, dimensions = {} }: Subscrip
   ] };
   const suspensionWinbackData = useMemo(() => buildRecoveryBalanceData(reversed, labels), [reversed, labels]);
   const suspensionWinbackOptions = useMemo(() => buildRecoveryBalanceOptions(reversed), [reversed]);
-  return { latest, thresholds, avgNetChurn, avgGrossChurn, avgGrowth, avgContributionRate, avgReplacementIndex, avgSuspensions, avgWinback, labels, reversed, churnChartData: buildChurnData(reversed, labels), growthChartData: buildGrowthData(reversed, labels), replacementContributionData, suspensionWinbackData, suspensionWinbackOptions, churnDonutData, growthDonutData, churnDonutOptions, growthDonutOptions };
+  return { years, year, changeYear, yearSummary: year_summary, latest, thresholds, avgNetChurn, avgGrossChurn, avgGrowth, avgContributionRate, avgReplacementIndex, avgSuspensions, avgWinback, labels, reversed, churnChartData: buildChurnData(reversed, labels), growthChartData: buildGrowthData(reversed, labels), replacementContributionData, suspensionWinbackData, suspensionWinbackOptions, churnDonutData, growthDonutData, churnDonutOptions, growthDonutOptions };
 }

@@ -23,7 +23,6 @@ CRM_KEYS = KeyMap(
     {f"horas_{s}_{c}": f"hours_{in_s}_{in_c}" for s, in_s in _STATS.items() for c, in_c in _CLOCKS.items()},
     {f"pct_excede_prom_{c}": f"pct_over_avg_{in_c}" for c, in_c in _CLOCKS.items()},
     _AVERAGED,
-    {f"{es}_promedio": f"{en}_avg" for es, en in _AVERAGED.items()},
     {
         "abiertas": "open",
         "avance": "progress",
@@ -79,7 +78,6 @@ CRM_KEYS = KeyMap(
         "periodo_mes": "month",
         "periodo_reporte": "report_period",
         "permanencia": "tenure",
-        "resumen_global": "global_summary",
         "retorno": "comeback",
         "retornan": "come_back",
         "retornos_penalizados": "penalized_comebacks",

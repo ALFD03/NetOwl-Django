@@ -20,11 +20,12 @@ from .queries import (
     restrict_units,
 )
 from .targets import get_targets_config
+from .year import year_summary
 
 __all__ = [
     "MetricsAnalyzer",
     "get_churn_detail", "clean_nodes",
-    "get_churn_close", "get_dimensiones", "get_periods",
+    "get_churn_close", "get_dimensions", "get_periods", "year_summary",
     "get_analytics_data", "get_sales_report_data",
     "get_business_units_data", "get_zones_config", "restrict_units", "get_targets_config", "ETAReportManager",
     "load_free_subs", "summarize_detection",

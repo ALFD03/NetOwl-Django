@@ -10,7 +10,7 @@ import { apiClient, notifyDataChanged } from './client';
 import { JobCancelledError, JobFailedError } from '../http/errors';
 
 /** Modules that run their analysis through the Celery worker. */
-export type JobModule = 'subs_analysis' | 'crm_analysis' | 'support_analysis' | 'subs_lifetime';
+export type JobModule = 'subs_analysis' | 'crm_analysis' | 'support_analysis' | 'project_analysis' | 'subs_lifetime';
 
 export type JobStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled';
 

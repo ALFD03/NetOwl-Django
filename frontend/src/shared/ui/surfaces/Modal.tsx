@@ -1,10 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
 import { useScrollLock } from '@/shared/hooks/useScrollLock';
 
-import { registerModalSlot } from './modalSlot';
+import { getTopModalSlot, registerModalSlot } from './modalSlot';
+
+const ModalContext = createContext(false);
 
 export type ModalTheme = 'slate' | 'blue' | 'green' | 'red' | 'yellow' | 'purple';
 
@@ -29,6 +32,7 @@ export function Modal({
   size = 'xl',
   theme = 'slate',
 }: ModalProps) {
+  const nested = useContext(ModalContext);
   // `onClose` llega como lambda en linea desde todos los consumidores, asi que
   // cambia de identidad en cada render. Si estuviera en las dependencias del
   // efecto, el efecto se volveria a montar continuamente. Se guarda en una ref
@@ -46,15 +50,15 @@ export function Modal({
   useEffect(() => (slot ? registerModalSlot(slot) : undefined), [slot]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !slot) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Escape' && getTopModalSlot() === slot) onCloseRef.current();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, slot]);
 
   // Los anchos solo rigen desde `sm`: por debajo el modal ocupa la pantalla.
   const sizes = {
@@ -74,7 +78,7 @@ export function Modal({
     purple: 'border-purple-500/40 shadow-purple-950/30',
   };
 
-  return (
+  const modal = (
     <AnimatePresence>
       {isOpen && (
         // En el teléfono el modal sube desde abajo y ocupa el ancho entero (una
@@ -124,11 +128,12 @@ export function Modal({
 
             {/* Body con Scroll Personalizado */}
             <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar">
-              {children}
+              <ModalContext.Provider value>{children}</ModalContext.Provider>
             </div>
           </motion.div>
         </div>
       )}
     </AnimatePresence>
   );
+  return nested && typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 };

@@ -12,6 +12,7 @@ from services.config.periods import (
     sees_all_periods,
     visible_period,
     visible_periods,
+    visible_year,
 )
 from services.crm.analytics import (
     get_crm_close_history,
@@ -26,25 +27,11 @@ from services.crm.api_keys import CRM_KEYS
 PERIOD_DENIED = "Acceso denegado. Solo puedes ver el último periodo evaluado."
 
 
-def _metric_totals(request, period: str | None) -> dict:
-    """El global, o solo el último periodo si la cuenta no ve todos."""
-    if sees_all_periods(request):
-        return get_crm_metric_totals(period)
-    if not period:
-        return {"resumen_global": {}, "tiempo_por_etapa": [], "efectividad": [], "historico_tendencias": []}
-    return get_crm_metric_totals(only=period)
-
-
 @endpoint(perms=["can_view_crm", "can_view_crm_dashboard"], require_all=True, keys=CRM_KEYS)
 def dashboard(request):
-    """El promedio global y su serie histórica."""
-    periods = visible_periods(request, get_crm_periods())
-    period = visible_period(request, request.GET.get("period"), get_crm_periods)
-    return {
-        "metrics": _metric_totals(request, period),
-        "periods": periods,
-        "selectedPeriod": period or (periods[0] if periods else ""),
-    }
+    """La serie del año `?year=` (o del más reciente) y la efectividad de su último mes."""
+    years, year, periods = visible_year(request, get_crm_periods(), request.GET.get("year"))
+    return {"metrics": get_crm_metric_totals(periods), "years": years, "year": year}
 
 
 def _previous_series(request, month: str | None) -> dict:

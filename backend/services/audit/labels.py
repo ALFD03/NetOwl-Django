@@ -10,6 +10,7 @@ MODULES = {
     "subscriptions": "Suscripciones",
     "crm": "CRM",
     "support": "Soporte técnico",
+    "project": "Proyectos",
     "catalogs": "Catálogos",
     "commissions": "Comisiones",
     "surveys": "Encuestas",
@@ -52,6 +53,10 @@ ACTIONS = {
     "run_subscriptions": "Análisis de suscripciones",
     "run_crm": "Análisis de CRM",
     "run_support": "Análisis de soporte",
+    "import_project": "Carga de tareas de proyectos",
+    "run_project": "Análisis de proyectos",
+    "save_project_stage": "Guardar etapa de proyectos",
+    "save_project_tag": "Guardar etiqueta de proyectos",
     "job_cancel": "Detener análisis",
     # subscriptions
     "lifetime_run": "Cálculo de lifetime",

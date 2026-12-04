@@ -26,6 +26,7 @@ Vocabulario de negocio y de código, con el nombre exacto que usa el sistema.
 | **Inactivo** | Último estado conocido en `4_paused`, `6_churn` o `8_30days` |
 | **Cliente gratuito / archivado** | Migrado a un servicio gratuito (`9_free`). **Ni activo ni baja** |
 | **ARPU** | Facturación de los activos al cierre dividida entre su número |
+| **Rendimiento del año** | Base al inicio de su mes más antiguo calculado, base final de su último mes, nuevos sumados, crecimiento entre ambas bases, churn bruto mensual promedio y churn del año: la parte de los activos al cierre del primer mes que no sigue activa al cierre del último (`analytics/year.py`) |
 | **Dimensión** | Eje de desglose: `zona`, `sucursal`, `municipio`, `campanna`, `producto`, `zona_sucursal` |
 | **Log sintético** | Un log fabricado por `rules.py` para cubrir un hueco del histórico de Odoo. Va marcado con `_sintetico` |
 | **`Cancelado`** | La marca que Odoo deja como producto de una baja. **No es un plan** |

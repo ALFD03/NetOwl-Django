@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getApiErrorMessage } from '@/shared/lib/api/client';
 import { commissionsApi } from '@/shared/lib/api/commissions';
@@ -8,51 +9,31 @@ import { useVisit } from '@/shared/page/PageData';
 /**
  * Estado del informe de comisiones.
  *
- * El detalle venta a venta no llega en los props (un mes son miles de filas):
- * se pide la primera vez que hace falta —el desglose de una persona, la
- * pestaña de ventas o la exportación— y se guarda mientras la página viva.
- *
- * Tras cada escritura se recarga la página: el informe de un borrador se
- * recalcula en el servidor y cualquier decisión mueve los totales.
+ * El detalle de ventas se carga al abrir la revisión o el desglose, o al exportar.
+ * Las tres entradas comparten la misma consulta por periodo.
  */
-export function useCommissionsReport(period: string, exists: boolean) {
+export function useCommissionsReport(period: string, needsSales: boolean) {
   const visit = useVisit();
-  // Guardadas con su periodo: la página reutiliza el componente al cambiar de
-  // mes, y el detalle de otro periodo no vale para este.
-  const [cache, setCache] = useState<{ period: string; rows: CommissionSale[] } | null>(null);
-  const sales = cache?.period === period ? cache.rows : null;
-  const [loadingSales, setLoadingSales] = useState(false);
+  const client = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // La tasa de hoy no viaja en los props: es de un tercero y no debe frenar la
-  // página. Se pide una vez; si falla, se dice en `fuente`.
-  const [todayRate, setTodayRate] = useState<BolivarRate | null>(null);
-  useEffect(() => {
-    let current = true;
-    commissionsApi
-      .currentRate()
-      .then((r) => current && setTodayRate({ rate: r.rate, source: r.source }))
-      .catch((err: unknown) => current && setTodayRate({ rate: null, source: getApiErrorMessage(err, 'No se pudo consultar.') }));
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const loadSales = useCallback(async () => {
-    if (!exists || sales || loadingSales) return sales;
-    setLoadingSales(true);
-    try {
-      const rows = await commissionsApi.sales<CommissionSale>(period);
-      setCache({ period, rows });
-      return rows;
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, 'No se pudo cargar el detalle de ventas.'));
-      return null;
-    } finally {
-      setLoadingSales(false);
-    }
-  }, [exists, sales, loadingSales, period]);
+  const rate = useQuery({
+    queryKey: ['commissions', 'current-rate'],
+    queryFn: commissionsApi.currentRate,
+    staleTime: 5 * 60_000,
+  });
+  const todayRate: BolivarRate | null = rate.data ?? (rate.error
+    ? { rate: null, source: getApiErrorMessage(rate.error, 'No se pudo consultar.') }
+    : null);
+  const salesOptions = queryOptions({
+    queryKey: ['commissions', 'sales', period],
+    queryFn: () => commissionsApi.sales<CommissionSale>(period),
+  });
+  const salesQuery = useQuery({ ...salesOptions, enabled: needsSales });
+  const sales = salesQuery.data;
+  const salesError = salesQuery.error
+    ? getApiErrorMessage(salesQuery.error, 'No se pudo cargar el detalle de ventas.')
+    : null;
 
   /** Ejecuta una escritura; si sale bien, el informe llega solo y el detalle se vuelve a pedir. */
   const write = async (action: () => Promise<unknown>, message: string) => {
@@ -60,7 +41,7 @@ export function useCommissionsReport(period: string, exists: boolean) {
     setError(null);
     try {
       await action();
-      setCache(null);
+      void client.invalidateQueries({ queryKey: salesOptions.queryKey, refetchType: 'none' });
       return true;
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, message));
@@ -71,7 +52,9 @@ export function useCommissionsReport(period: string, exists: boolean) {
   };
 
   return {
-    sales, loadingSales, loadSales,
+    sales, salesError,
+    loadSales: () => client.fetchQuery(salesOptions),
+    retrySales: () => void salesQuery.refetch(),
     todayRate,
     saving, error, setError,
     savePeriod: (body: { period: string; promo_start: string; start?: string; advance_cutoff?: string }) =>
@@ -85,7 +68,7 @@ export function useCommissionsReport(period: string, exists: boolean) {
       setError(null);
       try {
         await commissionsApi.deleteDraft(period, confirmation);
-        setCache(null);
+        client.removeQueries({ queryKey: salesOptions.queryKey });
         visit({}, { remount: true });
         return true;
       } catch (err: unknown) {

@@ -3,14 +3,8 @@
 import { apiClient } from './client';
 import { startAndFollow, type AnalysisJob } from './jobs';
 import type {
-  ChurnDetailResponse, LifetimeDetailResponse, SubscriptionResultsResponse,
+  ChurnDetailResponse, LifetimeDetailResponse, SubscriptionResultsResponse, SubscriptionEtaReportResponse,
 } from '@/shared/types/subscriptions';
-
-export interface EtaReportResponse {
-  status?: string;
-  period?: string;
-  [key: string]: unknown;
-}
 
 export interface EtaLockRequest { period: string; lock: boolean; }
 
@@ -69,7 +63,7 @@ export const subscriptionsApi = {
     })).data,
 
   getEtaReport: async (period: string, force = false) =>
-    (await apiClient.get<EtaReportResponse>('/api/subscriptions/eta-report/data/', { params: { period, force } })).data,
+    (await apiClient.get<SubscriptionEtaReportResponse>('/api/subscriptions/eta-report/data/', { params: { period, force } })).data,
 
   lockEtaReport: async (request: EtaLockRequest) =>
     (await apiClient.post('/api/subscriptions/eta-report/lock/', request)).data,

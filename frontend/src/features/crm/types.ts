@@ -24,7 +24,8 @@ export interface CrmDashboardProps {
     trend_history?: CrmHistoryRow[];
     effectiveness?: CrmEffectivenessRow[];
   };
-  periods?: string[];
+  years: string[];
+  year: string;
 }
 
 export interface CrmGlobalStats {

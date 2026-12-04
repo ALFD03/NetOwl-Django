@@ -4,13 +4,14 @@ import { BookMarked, FileSpreadsheet } from 'lucide-react';
 
 import { AppLayout } from '@/shared/layout/AppLayout';
 import { DataTable, EmptyState, Modal, NeonContainer, type Column } from '@/shared/ui';
-import { useCatalogs } from '@/features/subscriptions/hooks/useCatalogs';
+import { useProductsCatalog } from '../../hooks/catalogs/useProductsCatalog';
 import type {
   CatalogPlan,
   CatalogRegulatoryPlan,
   CatalogsProductsProps,
 } from '@/features/subscriptions/types';
-import { PlanForm, RegulatoryPlanForm } from './ProductForms';
+import { RegulatoryPlanForm } from './ProductForms';
+import { PlanModal } from './ProductAndZoneModals';
 import { CatalogBar, ConfirmDelete, CatalogErrorView, actionsColumn, send } from './CatalogCommon';
 
 /**
@@ -23,7 +24,7 @@ import { CatalogBar, ConfirmDelete, CatalogErrorView, actionsColumn, send } from
 export function ProductsView({
   plans, regulators, technologies, personTypes, newPlan,
 }: CatalogsProductsProps) {
-  const c = useCatalogs({ initialView: 'planes', newPlan });
+  const c = useProductsCatalog(newPlan);
 
   const planColumns: Column<CatalogPlan>[] = [
     { header: 'Plan', accessor: 'name', sortKey: 'name' },
@@ -124,27 +125,14 @@ export function ProductsView({
         </NeonContainer>
       )}
 
-      <Modal
-        isOpen={Boolean(c.planDraft)}
-        onClose={c.closeForms}
-        title={c.planDraft?.id ? 'Editar plan del catálogo' : 'Nuevo plan del catálogo'}
-        subtitle="Única clasificación del producto: de aquí la leen los análisis y el reporte ETA"
-        icon={<BookMarked className="h-5 w-5 text-purple-400" />}
-        theme="purple"
-      >
-        {c.planDraft && (
-          <PlanForm
-            value={c.planDraft}
-            technologies={technologies}
-            personTypes={personTypes}
-            regulators={regulators}
-            saving={c.saving}
-            onChange={(patch) => c.setPlanDraft({ ...c.planDraft!, ...patch })}
-            onSubmit={(e) => send(e, () => c.save('planes', { ...c.planDraft }))}
-            onClose={c.closeForms}
-          />
-        )}
-      </Modal>
+      <PlanModal
+        draft={c.planDraft}
+        setDraft={c.setPlanDraft}
+        actions={c}
+        technologies={technologies}
+        personTypes={personTypes}
+        regulators={regulators}
+      />
 
       <Modal
         isOpen={Boolean(c.regulatorDraft)}

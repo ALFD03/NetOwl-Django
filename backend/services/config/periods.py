@@ -1,9 +1,10 @@
 """Qué periodos evaluados puede ver una cuenta.
 
 `can_view_all_periods` abre el histórico entero; sin él, la cuenta solo ve el
-**último periodo calculado** de cada módulo. Las funciones no interpretan la
-etiqueta del periodo: reciben la lista del módulo, de la más reciente a la más
-antigua, y se quedan con la cabeza. Se aplica en el servidor, no solo en el selector.
+**último periodo calculado** de cada módulo. Las funciones reciben la lista del
+módulo, de la más reciente a la más antigua, y se quedan con la cabeza; de la
+etiqueta solo leen el año (`visible_year`). Se aplica en el servidor, no solo en
+el selector.
 """
 
 from collections.abc import Callable
@@ -60,3 +61,17 @@ def month_denied(request, requested: str | None, available: Callable[[], list[st
         return False
     allowed = available()[:1]
     return not (requested and allowed and requested[:7] == allowed[0][:7])
+
+
+def visible_year(
+    request, available: list[str], requested: str | None,
+) -> tuple[list[str], str, list[str]]:
+    """Los años con periodos visibles, el elegido y sus periodos (del más reciente al más antiguo).
+
+    Un año que no está en la lista cae en el más reciente. El año es el prefijo
+    `YYYY` de la etiqueta, sea `YYYY-MM` o `YYYY-MM-DD al …`.
+    """
+    periods = visible_periods(request, available)
+    years = sorted({p[:4] for p in periods}, reverse=True)
+    year = requested if requested in years else (years[0] if years else "")
+    return years, year, [p for p in periods if p.startswith(year)] if year else []

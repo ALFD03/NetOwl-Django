@@ -1,7 +1,7 @@
 /** La pantalla de usuarios, grupos y permisos. */
 
 import { AppLayout } from '@/shared/layout/AppLayout';
-import { ActionMessage, Button, Modal, TextField, ToggleGroup } from '@/shared/ui';
+import { ActionMessage, ModalFooter, Button, Modal, TextField, ToggleGroup } from '@/shared/ui';
 import {
   AlertTriangle, KeyRound, Lock, Plus, Search, Shield, ShieldCheck, User, UserPlus, Users,
 } from 'lucide-react';
@@ -11,7 +11,7 @@ import { UsersTable } from '@/features/config/components/management/UsersTable';
 import { GroupsGrid } from '@/features/config/components/management/GroupsGrid';
 import { PermissionEditor } from '@/features/config/components/management/PermissionEditor';
 import { UnitsEditor } from '@/features/config/components/management/UnitsEditor';
-import { SelectField, ModalFooter } from '@/features/config/components/management/FormControls';
+import { SelectField } from '@/features/config/components/management/FormControls';
 
 import {
   NO_UNITS,
