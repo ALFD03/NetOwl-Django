@@ -14,6 +14,7 @@ from typing import Any
 
 import pandas as pd
 
+from core.durations import duration_stats
 from core.utils import clean_json_props
 from services.support.analytics.cohorts import PeriodCohort
 from services.support.analytics.config import (
@@ -29,38 +30,18 @@ from services.support.analytics.config import (
 
 
 def _compute_stats_for_series(series: pd.Series) -> dict[str, float]:
-    """
-    Estadísticos de una serie de duraciones en horas.
-
-    Entra todo lo medible. Lo único que se descarta es lo que no es un tiempo:
-    el NaN de una fecha ausente y el valor negativo de una fecha capturada al
-    revés. No hay duración mínima —un ciclo de treinta segundos es tan real
-    como uno de treinta horas, y filtrarlo por corto tiraba dato bueno para
-    protegerse del malo; de la fila incoherente ya se encarga la coherencia de
-    sus fechas—.
-
-    `muestra` expone cuántos tickets sí se pudieron medir, para poder juzgar la
-    cobertura del cálculo desde la interfaz.
-    """
-    s = pd.to_numeric(series, errors="coerce").dropna()
-    s = s[s >= 0]
-    n = len(s)
-
-    if n == 0:
-        return {stat: 0.0 for stat in TIME_STATS} | {"pct_excede_promedio": 0.0, "muestra": 0}
-
-    average = float(s.mean())
-
+    """Adapta las estadísticas al formato persistido de soporte."""
+    stats = duration_stats(series)
     return {
-        "medio": round(average, 2),
-        "mediana": round(float(s.median()), 2),
-        "min": round(float(s.min()), 2),
-        "p25": round(float(s.quantile(0.25)), 2),
-        "p75": round(float(s.quantile(0.75)), 2),
-        "max": round(float(s.max()), 2),
-        "std": round(float(s.std(ddof=0)) if n > 1 else 0.0, 2),
-        "pct_excede_promedio": round(float((s > average).sum() / n) * 100, 2),
-        "muestra": n,
+        "medio": stats["mean"],
+        "mediana": stats["median"],
+        "min": stats["min"],
+        "p25": stats["p25"],
+        "p75": stats["p75"],
+        "max": stats["max"],
+        "std": stats["std"],
+        "pct_excede_promedio": stats["above_mean_rate"],
+        "muestra": stats["sample"],
     }
 
 

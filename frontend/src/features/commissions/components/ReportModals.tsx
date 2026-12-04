@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 /** Los modales del informe de comisiones: cerrar, reabrir y borrar un periodo, y el desglose de un pago. */
 
 import { AlertTriangle, Lock, LockOpen, Receipt, ShieldAlert, Trash2 } from 'lucide-react';
 
-import { Button, LoadingState, Modal, StatusMessage, TextField } from '@/shared/ui';
+import { Button, Modal, StatusMessage, TextField } from '@/shared/ui';
 import { bonusNotes } from '../lib/payroll';
 import { aBs, formatAmount, formatBs } from '../lib/format';
 import type { CommissionPayment, CommissionSale, SalesRole } from '../types';
@@ -248,12 +249,14 @@ export function PaymentBreakdownModal({
   titleLabel,
   rate,
   sales,
+  loadingContent,
   onClose,
 }: {
   breakdown: CommissionPayment | null;
   titleLabel: (role: SalesRole) => string;
   rate: number | null;
   sales: CommissionSale[] | null;
+  loadingContent: ReactNode;
   onClose: () => void;
 }) {
   return (
@@ -289,7 +292,7 @@ export function PaymentBreakdownModal({
               ))}
             </p>
           )}
-          {sales ? <SalesTable sales={sales} /> : <LoadingState message="Cargando ventas..." />}
+          {sales ? <SalesTable sales={sales} /> : loadingContent}
         </div>
       )}
     </Modal>

@@ -379,10 +379,13 @@ def _python(value: Any) -> Any:
     return value.item() if hasattr(value, "item") else value
 
 
-def upsert(cur, table: Table, rows: pd.DataFrame | Iterable[Mapping[str, Any]]) -> None:
+def upsert(
+    cur, table: Table, rows: pd.DataFrame | Iterable[Mapping[str, Any]], *, newer_by: str | None = None,
+) -> None:
     """Inserta o actualiza por `table.unique`; solo toca las columnas que trae cada fila.
 
     Si la tabla tiene `updated_at` y la fila no lo trae, se pone al momento.
+    Con `newer_by`, una actualización anterior a la guardada se descarta.
     """
     ensure(cur, table)
     df = rows if isinstance(rows, pd.DataFrame) else pd.DataFrame(list(rows))
@@ -395,13 +398,18 @@ def upsert(cur, table: Table, rows: pd.DataFrame | Iterable[Mapping[str, Any]]) 
     updates = [sql.SQL("{0} = EXCLUDED.{0}").format(sql.Identifier(c)) for c in columns if c not in key]
     if updates and "updated_at" in table.columns and "updated_at" not in columns:
         updates.append(sql.SQL("updated_at = now()"))
+    action = sql.SQL("UPDATE SET {}").format(sql.SQL(", ").join(updates)) if updates else sql.SQL("NOTHING")
+    if newer_by and updates:
+        action += sql.SQL(" WHERE existing.{0} IS NULL OR EXCLUDED.{0} >= existing.{0}").format(
+            sql.Identifier(newer_by),
+        )
     cur.executemany(
-        sql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT ({}) DO {}").format(
+        sql.SQL("INSERT INTO {} AS existing ({}) VALUES ({}) ON CONFLICT ({}) DO {}").format(
             table.ident,
             sql.SQL(", ").join(map(sql.Identifier, columns)),
             sql.SQL(", ").join(sql.Placeholder() * len(columns)),
             sql.SQL(", ").join(map(sql.Identifier, key)),
-            sql.SQL("UPDATE SET {}").format(sql.SQL(", ").join(updates)) if updates else sql.SQL("NOTHING"),
+            action,
         ),
         values,
     )

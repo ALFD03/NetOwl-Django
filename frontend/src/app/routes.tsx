@@ -48,6 +48,10 @@ const pages: RouteObject[] = [
   { path: '/crm/analytics/', lazy: apiPage('/api/crm/analytics/', () => import('@/pages/CRM/Analytics')) },
   { path: '/crm/results/', lazy: apiPage('/api/crm/results/', () => import('@/pages/CRM/Results')) },
 
+  { path: '/project/dashboard/', lazy: apiPage('/api/project/dashboard/history/', () => import('@/pages/Project/Dashboard')) },
+  { path: '/project/analytics/', lazy: apiPage('/api/project/dashboard/', () => import('@/pages/Project/Analytics')) },
+  { path: '/project/results/', lazy: apiPage('/api/project/results/', () => import('@/pages/Project/Results')) },
+  { path: '/imports/project/', lazy: apiPage('/api/imports/project/', () => import('@/pages/Imports/Project')) },
   { path: '/support/dashboard/', lazy: apiPage('/api/support/dashboard/', () => import('@/pages/Support/Dashboard')) },
   { path: '/support/analytics/', lazy: apiPage('/api/support/analytics/', () => import('@/pages/Support/Analytics')) },
   { path: '/support/results/', lazy: apiPage('/api/support/results/', () => import('@/pages/Support/Results')) },
@@ -59,9 +63,15 @@ const pages: RouteObject[] = [
   { path: '/imports/support/', lazy: apiPage('/api/imports/support/', () => import('@/pages/Imports/Support')) },
   { path: '/imports/history/', lazy: apiPage('/api/imports/history/', () => import('@/pages/Imports/History')) },
 
-  { path: '/catalogos/notificaciones/', lazy: apiPage('/api/catalogs/notifications/', () => import('@/pages/Catalogs/Notifications')) },
+  { path: '/catalogos/notificaciones/etiquetas/', lazy: apiPage('/api/project/notifications/tags/', () => import('@/pages/Catalogs/ProjectTagNotifications')) },
+  { path: '/catalogos/notificaciones/etapas/', lazy: apiPage('/api/project/notifications/stages/', () => import('@/pages/Catalogs/ProjectStageNotifications')) },
+  ...['productos', 'zonas', 'personas'].map((section) => ({
+    path: `/catalogos/notificaciones/${section}/`,
+    lazy: apiPage('/api/catalogs/notifications/', () => import('@/pages/Catalogs/Notifications')),
+  })),
   { path: '/catalogos/productos/', lazy: apiPage('/api/catalogs/products/', () => import('@/pages/Catalogs/Products')) },
   { path: '/catalogos/estructura/', lazy: apiPage('/api/catalogs/structure/', () => import('@/pages/Catalogs/Structure')) },
+  { path: '/catalogos/project/', lazy: apiPage('/api/project/catalog/', () => import('@/pages/Catalogs/Project')) },
   { path: '/catalogos/ventas/', lazy: apiPage('/api/catalogs/sales/', () => import('@/pages/Catalogs/Sales')) },
 
   { path: '/comisiones/', lazy: apiPage('/api/commissions/report/', () => import('@/pages/Commissions/Report')) },

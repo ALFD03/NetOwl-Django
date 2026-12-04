@@ -1,11 +1,11 @@
 /** Results de soporte: el historial de cierres y el detalle de un mes en tablas. */
 
-import { History, Table as TableIcon } from 'lucide-react';
+import { Table2 } from 'lucide-react';
 
-import { DataTable, NeonContainer, type Column } from '@/shared/ui';
+import { DataTable, NeonContainer, ResultPeriodModal, type Column } from '@/shared/ui';
 import { formatInteger, formatOneDecimal, formatPeriodLabel, formatTwoDecimals } from '@/shared/utils';
 import type { SupportHistoryRow, SupportResultsProps } from '../types';
-import { Section, SectionsNav } from './Section';
+import { useResultPeriod } from '@/shared/hooks/useResultPeriod';
 import { SupportMonthDetail } from './SupportMonthDetail';
 
 const dec = formatTwoDecimals;
@@ -37,54 +37,47 @@ const COLUMNS: Column<SupportHistoryRow>[] = [
   { header: 'Hasta Escalar Mediana (h)', accessor: (r) => hrs(r.time_median_escalation_hours), align: 'right', sortKey: 'time_median_escalation_hours' },
 ];
 
-type Props = SupportResultsProps;
+export function SupportResultsView(props: SupportResultsProps) {
+  const { history = [], selectedPeriod } = props;
+  const detail = useResultPeriod('/api/support/results/', selectedPeriod || null, props);
 
-/**
- * Dos secciones: el historial (un bloque por mes, de toda la empresa) y el
- * detalle de un mes por grupo, que es la versión en tablas de Analytics.
- */
-export function SupportResultsView({ history = [], analyticsData, periods = [], selectedPeriod = '' }: Props) {
   return (
-    <div className="space-y-10">
-      <SectionsNav
-        sections={[
-          { id: 'historial', title: 'Historial de cierres', icon: <History /> },
-          { id: 'detalle', title: 'Detalle del mes', icon: <TableIcon /> },
-        ]}
-      />
-
-      <Section
-        id="historial"
-        title="Historial de cierres"
-        description="Un bloque por periodo, de toda la empresa: la suma de los grupos, así que un ticket escalado cuenta en ATC y en Soporte."
-        icon={<History />}
+    <>
+      <NeonContainer
+        theme="slate"
+        title="Historial de cierres de Soporte Técnico"
+        subtitle="Selecciona un período para consultar el detalle por grupo y dimensión."
+        icon={<Table2 className="h-5 w-5" />}
+        noPadding
       >
-        <NeonContainer
-          theme="slate"
-          title="Historial de Cierres de Soporte Técnico"
-          subtitle="Los cierres se leen sobre lo cerrado en el mes —escalar cuenta como cerrar para ATC— y el rezago sobre lo creado"
-          icon={<TableIcon className="h-5 w-5" />}
-          noPadding
-        >
-          <div className="h-[550px]">
-            <DataTable
-              columns={COLUMNS}
-              data={history}
-              searchable
-              searchPlaceholder="Buscar por periodo..."
-            />
-          </div>
-        </NeonContainer>
-      </Section>
+        <div className="h-[550px]">
+          <DataTable
+            columns={COLUMNS}
+            data={history}
+            rowKey={(row) => row.report_period}
+            searchable
+            searchPlaceholder="Buscar por período…"
+            onRowClick={(row) => detail.select(row.report_period)}
+          />
+        </div>
+      </NeonContainer>
 
-      <Section
-        id="detalle"
-        title="Detalle del mes"
-        description="Cada valor de la dimensión elegida con todas sus columnas, la incidencia de cada zona y el desglose de un valor al pulsarlo. Es el cierre del mes; los cortes por día están en Analytics."
-        icon={<TableIcon />}
+      <ResultPeriodModal
+        period={detail.period}
+        subtitle="Resultados por grupo de trabajo, dimensión e incidencia por zona"
+        onClose={() => detail.select(null)}
+        loading={detail.loading}
+        error={detail.error}
+        retry={detail.retry}
       >
-        <SupportMonthDetail analyticsData={analyticsData} periods={periods} selectedPeriod={selectedPeriod} />
-      </Section>
-    </div>
+        {detail.period && detail.data?.selectedPeriod === detail.period ? (
+          <SupportMonthDetail
+            key={detail.period}
+            analyticsData={detail.data.analyticsData}
+            period={detail.period}
+          />
+        ) : null}
+      </ResultPeriodModal>
+    </>
   );
 }

@@ -35,6 +35,8 @@ class ImportActionLog(models.Model):
         ('support', 'Support - Tickets'),
         ('support_analysis', 'Support - Calculo de metricas'),
         ('subs_lifetime', 'Subscriptions - Ciclo de vida'),
+        ('project', 'Proyectos - Carga de tareas'),
+        ('project_analysis', 'Proyectos - Cálculo de métricas'),
     ]
     
     STATUS_CHOICES = [

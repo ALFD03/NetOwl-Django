@@ -6,13 +6,18 @@
  * backend hay que añadirlo también aquí.
  */
 
-import { BookMarked, ClipboardList, CloudDownload, HandCoins, Headset, KeyRound, Layers, ScrollText, UserCog, Users } from 'lucide-react';
+import { FolderKanban, BookMarked, ClipboardList, CloudDownload, HandCoins, Headset, KeyRound, Layers, ScrollText, UserCog, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 import type { Permission } from '@/shared/types/auth';
 import type { MetricColor } from '@/shared/ui/theme/types';
 
 export const PERMISSIONS = {
+  VIEW_PROJECT: 'can_view_project',
+  VIEW_IMPORTS_PROJECT: 'can_view_imports_project',
+  IMPORT_PROJECT: 'can_import_project',
+  RUN_PROJECT_ANALYSIS: 'can_run_project_analysis',
+  MANAGE_PROJECT_CATALOG: 'can_manage_project_catalog',
   VIEW_SUBSCRIPTIONS: 'can_view_subscriptions',
   VIEW_CRM: 'can_view_crm',
   VIEW_IMPORTS: 'can_view_imports',
@@ -218,6 +223,19 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
     ],
   },
   {
+    category: 'Proyectos',
+    hint: 'Instalaciones, asistencias técnicas y sus catálogos.',
+    icon: FolderKanban,
+    tone: 'blue',
+    perms: [
+      { key: PERMISSIONS.VIEW_PROJECT, label: 'Ver el informe mensual', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_IMPORTS_PROJECT, label: 'Abrir la pantalla de importación', section: 'Ver' },
+      { key: PERMISSIONS.IMPORT_PROJECT, label: 'Cargar CSV de tareas', section: 'Cargar y calcular' },
+      { key: PERMISSIONS.RUN_PROJECT_ANALYSIS, label: 'Calcular periodos', section: 'Cargar y calcular' },
+      { key: PERMISSIONS.MANAGE_PROJECT_CATALOG, label: 'Editar etapas y etiquetas', section: 'Administrar' },
+    ],
+  },
+  {
     category: 'Encuestas',
     hint: 'Las encuestas de satisfacción (instalados) y de bajas del mes cerrado.',
     icon: ClipboardList,
@@ -241,13 +259,13 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
   },
   {
     category: 'Transversales',
-    hint: 'No son de un módulo: valen para los tres. Concede solo lo que haga falta.',
+    hint: 'Permisos compartidos entre módulos.',
     icon: KeyRound,
     tone: 'red',
     perms: [
       { key: PERMISSIONS.VIEW_ALL_PERIODS, label: 'Ver todos los periodos evaluados (sin él, solo el último)', section: 'Ver' },
-      { key: PERMISSIONS.IMPORT_DATA, label: 'Cargar cualquier CSV (comodín de los tres módulos)', section: 'Cargar y calcular' },
-      { key: PERMISSIONS.RUN_CALCULATIONS, label: 'Ejecutar cualquier análisis (comodín de los tres módulos)', section: 'Cargar y calcular' },
+      { key: PERMISSIONS.IMPORT_DATA, label: 'Cargar cualquier CSV', section: 'Cargar y calcular' },
+      { key: PERMISSIONS.RUN_CALCULATIONS, label: 'Ejecutar cualquier análisis', section: 'Cargar y calcular' },
     ],
   },
   {
@@ -292,11 +310,13 @@ export const TOTAL_PERMISSIONS = PERMISSION_GROUPS.reduce(
 export const IMPORT_ACTION_PERMISSIONS = {
   subs: [PERMISSIONS.IMPORT_SUBS, PERMISSIONS.IMPORT_DATA],
   crm: [PERMISSIONS.IMPORT_CRM, PERMISSIONS.IMPORT_DATA],
+  project: [PERMISSIONS.IMPORT_PROJECT, PERMISSIONS.IMPORT_DATA],
   support: [PERMISSIONS.IMPORT_SUPPORT, PERMISSIONS.IMPORT_DATA],
 } as const satisfies Record<string, readonly Permission[]>;
 
 export const ANALYSIS_ACTION_PERMISSIONS = {
   subs: [PERMISSIONS.RUN_SUBS_ANALYSIS, PERMISSIONS.RUN_CALCULATIONS],
   crm: [PERMISSIONS.RUN_CRM_ANALYSIS, PERMISSIONS.RUN_CALCULATIONS],
+  project: [PERMISSIONS.RUN_PROJECT_ANALYSIS, PERMISSIONS.RUN_CALCULATIONS],
   support: [PERMISSIONS.RUN_SUPPORT_ANALYSIS, PERMISSIONS.RUN_CALCULATIONS],
 } as const satisfies Record<string, readonly Permission[]>;

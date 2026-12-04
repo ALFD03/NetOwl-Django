@@ -163,6 +163,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",      # Framework de mensajes (flash)
     "services.subscriptions",       # Suscripciones y churn
     "services.crm",                 # CRM: efectividad y tiempos
+    "services.project",
     "services.support",             # Soporte: cohortes de tickets
     "services.imports",             # Carga de CSV y ejecucion de analisis
     "services.catalogs",           # Catalogos de referencia (vistas; modelos en subscriptions)

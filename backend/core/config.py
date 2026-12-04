@@ -77,6 +77,8 @@ class TableNames:
     ANALYZER_ETA_CONFIG_SUBS = "analyzer_eta_config_subs_individual"
     ANALYZER_ETA_MONTHLY_REPORT = "analyzer_eta_reporte_mensual"
     LIFETIME_CHURNED = "lifetime_bajas_mes"
+    PROJECT_TASKS = "project_tasks"
+    PROJECT_REPORTS = "project_reports"
     SUBSCRIPTIONS = "subscriptions"
     SUBSCRIPTIONS_B = "subscriptions-b"
     SUBSCRIPTIONS_LOGS = "subscriptions-logs"
