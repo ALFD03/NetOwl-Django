@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proyectos de NetOwl · Propuestas de informe</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0e1726; --panel:#172235; --line:#2a3a52; --muted:#a8b7cc; --text:#edf4ff; --blue:#8cbcff; --green:#6ce5ad; --red:#ffa3aa; --yellow:#f8d783; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+    main { width:min(1240px, 100%); padding:clamp(18px,4vw,56px); margin:auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; padding-bottom:20px; border-bottom:1px solid var(--line); }
+    .brand { font-weight:800; color:var(--blue); letter-spacing:.025em; }
+    .sample { color:var(--muted); font-size:.85rem; }
+    h1 { font-size:clamp(2rem,5vw,3.5rem); margin:0; letter-spacing:-.055em; }
+    h2 { margin:0 0 1rem; font-size:1.13rem; }
+    p { margin:.15rem 0; }
+    .controls { margin:24px 0; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+    .segmented { display:flex; background:#101c2e; padding:4px; border:1px solid var(--line); border-radius:11px; gap:4px; flex-wrap:wrap; }
+    button,select { font:inherit; color:var(--text); border:1px solid transparent; background:transparent; border-radius:7px; padding:8px 12px; cursor:pointer; }
+    button[aria-pressed=true] { background:#254577; border-color:#3d6299; }
+    button:hover { border-color:#7297ca; }
+    button:focus-visible,select:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    select { border-color:var(--line); background:var(--panel); }
+    .heading { margin:28px 0 10px; }
+    .heading p,.muted { color:var(--muted); }
+    .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:0 0 16px; }
+    .metric,.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:clamp(12px,2vw,22px); }
+    .metric strong { display:block; font-size:clamp(1.5rem,3.5vw,2.6rem); line-height:1.2; font-variant-numeric:tabular-nums; letter-spacing:-.06em; }
+    .metric.n1 strong { color:var(--green); }
+    .metric.n2 strong { color:var(--red); }
+    .metric.n3 strong { color:var(--yellow); }
+    .metric span { color:var(--muted); font-size:.8rem; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .wide { grid-column:1/-1; }
+    .panel { min-width:0; overflow:auto; }
+    .legend { display:flex; gap:16px; flex-wrap:wrap; margin:12px 0; font-size:.8rem; color:var(--muted); }
+    .legend i { display:inline-block; width:.65rem; height:.65rem; border-radius:.15rem; margin-right:.35rem; }
+    .current { background:#659ef8; }
+    .carry { background:#b3a1f1; }
+    .bar { background:#0e1726; height:14px; border-radius:4px; overflow:hidden; display:flex; margin:.45rem 0 .85rem; }
+    .bar span { min-width:0; }
+    .rowlabel { display:flex; justify-content:space-between; gap:.5em; font-size:.9rem; }
+    table { width:100%; text-align:left; border-collapse:collapse; font-size:.85rem; white-space:nowrap; }
+    th,td { padding:.55rem .6rem; border-bottom:1px solid var(--line); }
+    th { color:var(--muted); font-size:.75rem; }
+    th:not(:first-child),td:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
+    @media (max-width:760px) { .grid { grid-template-columns:1fr; } .metrics { grid-template-columns:repeat(2,1fr); } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="brand">NetOwl / Proyectos</span>
+    <span class="sample">Noviembre 2026 · Datos de ejemplo</span>
+  </header>
+  <div class="heading">
+    <h1 id="title">Informe mensual</h1>
+    <p id="description">Composición de cierres y desempeño por site.</p>
+  </div>
+  <div class="controls">
+    <div class="segmented" role="group" aria-label="Propuesta">
+      <button type="button" data-view="summary" aria-pressed="true">Resumen mensual</button>
+      <button type="button" data-view="operation" aria-pressed="false">Operación y tiempos</button>
+    </div>
+    <label class="muted" for="activity">Actividad</label>
+    <select id="activity"><option value="installations">Instalaciones</option><option value="assistance">Asistencias técnicas</option></select>
+  </div>
+  <div id="report" aria-live="polite"></div>
+</main>
+<script>
+  const examples = {
+    installations: {
+      doneLabel: 'Instaladas', total: 1240, done: 918, cancelled: 146, currentDone: 746, currentCancelled: 102,
+      sites: [['Aragua', 510, 79.2, 9.4, 11.4], ['Carabobo', 430, 72.1, 12.3, 15.6], ['Miranda', 300, 67.7, 15.0, 17.3]],
+      stages: [['Nuevo', '2,3 h', '1,1 h', '3,4 h'], ['Asignado', '5,2 h', '2,8 h', '7,1 h'], ['En Progreso', '3,7 h', '2,5 h', '5,2 h'], ['Por facturar', '2,1 h', '1,4 h', '2,9 h'], ['Hecho', '—', '—', '—'], ['Cancelado', '—', '—', '—']],
+      reasons: [['Cliente no disponible', 62, 30], ['Sin factibilidad', 41, 18], ['Desistimiento', 33, 10]],
+      managers: [['Daniela Márquez', 180, 157, '81,4 h'], ['Luis Contreras', 160, 131, '67,2 h'], ['Elena Torres', 140, 116, '72,5 h']],
+    },
+    assistance: {
+      doneLabel: 'Finalizadas', total: 820, done: 706, cancelled: 48, currentDone: 632, currentCancelled: 32,
+      sites: [['Aragua', 310, 89.0, 4.5, 6.5], ['Carabobo', 276, 86.2, 6.2, 7.6], ['Miranda', 234, 81.6, 7.3, 11.1]],
+      stages: [['Nuevo', '0,7 h', '0,4 h', '1,1 h'], ['Asignado', '2,2 h', '1,6 h', '3,6 h'], ['En Progreso', '1,9 h', '1,5 h', '2,8 h'], ['Por facturar', '0,5 h', '0,3 h', '0,8 h'], ['Hecho', '—', '—', '—'], ['Cancelado', '—', '—', '—']],
+      reasons: [['Cliente no disponible', 21, 11], ['Solicitud duplicada', 14, 4], ['Desistimiento', 8, 2]],
+      managers: [['Daniela Márquez', 131, 123, '25,4 h'], ['Luis Contreras', 124, 107, '33,2 h'], ['Elena Torres', 112, 101, '30,8 h']],
+    },
+  };
+  const count = new Intl.NumberFormat('es-VE');
+  const percent = new Intl.NumberFormat('es-VE', { style:'percent', maximumFractionDigits:1 });
+  const activity = document.querySelector('#activity');
+  const report = document.querySelector('#report');
+  let view = 'summary';
+  let crew = 'all';
+
+  const table = (headers, rows) => `<table><thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  function bar(label, total, current, denominator) {
+    const carry = total - current;
+    return `<div class="rowlabel"><strong>${label}</strong><span>${percent.format(total / denominator)}</span></div>
+      <div class="bar" aria-hidden="true"><span class="current" style="width:${100 * current / denominator}%"></span><span class="carry" style="width:${100 * carry / denominator}%"></span></div>
+      <p class="muted">${count.format(current)} del mes · ${count.format(carry)} de arrastre</p>`;
+  }
+
+  function render() {
+    const data = examples[activity.value];
+    const pending = data.total - data.done - data.cancelled;
+    const metrics = [['Tareas del corte', data.total], [data.doneLabel, data.done], ['Canceladas', data.cancelled], ['Pendientes', pending]];
+    document.querySelector('#title').textContent = view === 'summary' ? 'Informe mensual' : 'Operación y tiempos';
+    document.querySelector('#description').textContent = view === 'summary'
+      ? 'Composición de cierres y desempeño por site.'
+      : 'Duraciones por etapa, causas de cancelación y gestión GPI.';
+    const cards = `<div class="metrics">${metrics.map(([label, value], index) => `<article class="metric n${index}"><span>${label}</span><strong>${index ? percent.format(value / data.total) : count.format(value)}</strong>${index ? `<span>${count.format(value)} tareas</span>` : ''}</article>`).join('')}</div>`;
+    const summary = `<div class="grid">
+      <section class="panel"><h2>Composición de cierres</h2>
+        <div class="legend"><span><i class="current"></i>Creadas en el mes</span><span><i class="carry"></i>Arrastre</span></div>
+        ${bar(data.doneLabel, data.done, data.currentDone, data.total)}
+        ${bar('Canceladas', data.cancelled, data.currentCancelled, data.total)}
+      </section>
+      <section class="panel"><h2>Resultados por site</h2>
+        ${table(['Site', 'Tareas', data.doneLabel, 'Canceladas', 'Pendientes'], data.sites.map(([site, tasks, ...rates]) => [site, count.format(tasks), ...rates.map(rate => percent.format(rate / 100))]))}
+      </section>
+    </div>`;
+    const operation = `<div class="grid">
+      <section class="panel wide"><h2>Duración por etapa</h2>${table(['Etapa', 'Promedio', 'Mediana', 'P75'], data.stages)}</section>
+      <section class="panel"><h2>Motivos de cancelación</h2>
+        <label class="muted" for="crew">Cuadrilla</label>
+        <select id="crew"><option value="all">Todas</option><option value="c2">C2</option></select>
+        ${table(['Motivo', 'Tareas'], data.reasons.map(([label, total, c2]) => [label, crew === 'all' ? total : c2]))}
+      </section>
+      <section class="panel"><h2>Gestores GPI</h2>
+        ${table(['Gestor', 'Tareas', 'Tasa de cierre', 'Gestión acumulada'], data.managers.map(([label, total, done, time]) => [label, total, percent.format(done / total), time]))}
+      </section>
+    </div>`;
+    report.innerHTML = cards + (view === 'summary' ? summary : operation);
+    const crewPicker = document.querySelector('#crew');
+    if (crewPicker) {
+      crewPicker.value = crew;
+      crewPicker.addEventListener('change', () => {
+        crew = crewPicker.value;
+        render();
+        document.querySelector('#crew').focus();
+      });
+    }
+  }
+
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.addEventListener('click', () => {
+      view = button.dataset.view;
+      document.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      render();
+    });
+  });
+  activity.addEventListener('change', () => { crew = 'all'; render(); });
+  render();
+</script>
+</body>
+</html>

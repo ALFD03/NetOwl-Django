@@ -8,7 +8,7 @@ Vocabulario de negocio y de código, con el nombre exacto que usa el sistema.
 |---|---|
 | **Orden** (`orden`, `orden_producto`) | La referencia de la suscripción en Odoo. Es la clave de todo el dominio |
 | **Periodo** | Un mes, o un corte dentro de él. Su etiqueta (`"2025-03-01 al 2025-03-31"`) es la clave `periodo_reporte` de casi todas las tablas |
-| **Cierre** | El corte al último día del mes. `Periodo.es_cierre_oficial()` lo distingue |
+| **Cierre** | El corte al último día del mes |
 | **Base activa** | Suscripciones cuyo último log hasta la fecha las deja en `3_progress` |
 | **Activos inicio / final** | La base al empezar (estrictamente antes de la fecha de inicio) y al cerrar el periodo |
 | **Nuevos** | Suscripciones con fecha de inicio dentro del periodo **y** con alguna actividad registrada |
@@ -26,6 +26,7 @@ Vocabulario de negocio y de código, con el nombre exacto que usa el sistema.
 | **Inactivo** | Último estado conocido en `4_paused`, `6_churn` o `8_30days` |
 | **Cliente gratuito / archivado** | Migrado a un servicio gratuito (`9_free`). **Ni activo ni baja** |
 | **ARPU** | Facturación de los activos al cierre dividida entre su número |
+| **Rendimiento del año** | Base al inicio de su mes más antiguo calculado, base final de su último mes, nuevos sumados, crecimiento entre ambas bases, churn bruto mensual promedio y churn del año: la parte de los activos al cierre del primer mes que no sigue activa al cierre del último (`analytics/year.py`) |
 | **Dimensión** | Eje de desglose: `zona`, `sucursal`, `municipio`, `campanna`, `producto`, `zona_sucursal` |
 | **Log sintético** | Un log fabricado por `rules.py` para cubrir un hueco del histórico de Odoo. Va marcado con `_sintetico` |
 | **`Cancelado`** | La marca que Odoo deja como producto de una baja. **No es un plan** |
@@ -91,7 +92,7 @@ Vocabulario de negocio y de código, con el nombre exacto que usa el sistema.
 |---|---|
 | **ETA** | El reporte mensual que se declara a la reguladora |
 | **Alámbrico / Inalámbrico** | Las dos únicas tecnologías que distingue la reguladora. `TECH_MAP` colapsa FTTH y RF a ellas |
-| **Persona natural / jurídica** | La clasificación de titular; `PERSONA_MAP` la normaliza |
+| **Persona natural / jurídica** | La clasificación de titular; `PERSON_MAP` la normaliza |
 | **Excepción individual** | Parametrización por orden (`analyzer_eta_config_subs_individual`). Gana sobre el catálogo |
 | **`declarar_en_eta`** | Campo del plan: un plan **real** que queda fuera del reporte, pero que sigue contando como plan en todo lo demás |
 | **Transporte / Dedicado** | Dos planes concretos, no residenciales, con tratamiento aparte. Se identifican **por su nombre** |

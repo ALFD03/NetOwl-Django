@@ -57,8 +57,8 @@ encolado. Para levantar el worker suelto: `make worker`.
 | `make worker` | Solo el worker de Celery, con su log en su terminal |
 | `make check` | `manage.py check` + `tsc --noEmit` + `ruff check` + `eslint`. **Es la puerta antes de dar algo por terminado** |
 | `make lint` | `ruff check .` + `npm run lint` |
-| `make format` | `ruff format .` + `prettier --write web/src` (**reescribe ficheros**) |
-| `make build` | `tsc && vite build` → `web/static/dist` |
+| `make format` | `ruff format .` + `prettier --write frontend/src` (**reescribe ficheros**) |
+| `make build` | `tsc && vite build` → `frontend/static/dist` |
 | `make migrate` | Aplica las migraciones versionadas |
 | `make makemigrations` | Genera migraciones. **Revisar el archivo antes de commitear**: en `services/imports` el `db_table` se calcula, no se escribe fijo |
 | `make collectstatic` | Recolecta estáticos (lo hace también el entrypoint) |
@@ -75,11 +75,11 @@ Equivalentes de solo frontend en `package.json`: `dev`, `build`, `preview`,
 
 | Comando | Qué hace | Cuándo |
 |---|---|---|
-| `manage.py cargar_catalogos [--actualizar]` | Siembra planes, zonas, sites, estados y coordinadores desde `data/*.json` | Al montar un entorno nuevo, o para la migración inicial |
-| `manage.py copiar_desde_public [--esquema X] [--simular]` | Copia al esquema del entorno las tablas que antes se compartían en `public` | **Una vez por entorno**, al desplegar la separación de esquemas |
+| `manage.py load_catalogs [--update]` | Siembra planes, zonas, sites, estados y coordinadores desde `data/*.json` | Al montar un entorno nuevo, o para la migración inicial |
+| `manage.py copy_from_public [--schema X] [--dry-run]` | Copia al esquema del entorno las tablas que antes se compartían en `public` | **Una vez por entorno**, al desplegar la separación de esquemas |
 
 Cada esquema tiene su propia `django_migrations`, así que `migrate` basta para
-dejar completo un entorno nuevo. `copiar_desde_public` solo sirve para la
+dejar completo un entorno nuevo. `copy_from_public` solo sirve para la
 transición desde `public`; ver [02 · Configuración](02-configuracion.md#la-separación-de-public-septiembre-de-2026).
 
 ## Producción
@@ -132,106 +132,27 @@ Las tres opciones que no son obvias:
 porque `settings.py` necesita Vault desde el momento en que se importa, y
 durante el build no hay red hacia él.
 
-El despliegue son **cuatro contenedores**: Nginx, la app, el worker y Redis
-(Postgres y Vault son servicios externos). La app y el worker usan la misma
-imagen y solo cambian el comando.
-
-`deploy/` está en `.gitignore` entero, igual que `nginx.conf` y el `.env`: el
-despliegue es específico de cada máquina y vive fuera del repositorio. Lo que
-sigue describe el contenido que se espera encontrar allí.
-
-`deploy/docker-compose.yml` está escrito para el **ensayo local** (ver la
-sección siguiente). Para la MV son tres cambios, ninguno en el resto del
-archivo, y están anotados en su cabecera:
-
-1. Borrar los servicios `vault` y `preparar`, y sus `depends_on`.
-2. `VAULT_URL` al Vault corporativo y las credenciales del AppRole real —lo
-   natural es sustituir el bloque `environment:` de `web` y `worker` por
-   `env_file: - ../.env`, que es donde viven.
-3. Montar el certificado de verdad en lugar del volumen `certs`.
-
-`VAULT_URL` no está en el `.env` de producción, así que se inyecta por
-`environment:`, que gana a `env_file:` (y `load_dotenv()` no pisa lo que ya está
-en el entorno del proceso).
-
-## Ensayo de producción en la máquina local
-
-`make dev` no puede comprobar lo que más falla en un corte a producción: el
-proxy delante, la redirección a HTTPS, HSTS y las cookies con `Secure`. Para eso
-está `deploy/docker-compose.yml`, que levanta la pila entera —Nginx con TLS,
-gunicorn, el worker, Redis y **un HashiCorp Vault propio**— con la configuración
-de producción y acceso por `https://localhost`.
+El despliegue es el `docker-compose.yml` de la raíz: **cuatro contenedores**,
+Postgres (`db`), Redis, la app (`netowl`, gunicorn) y el worker de Celery. La app
+y el worker usan la misma imagen y solo cambian el comando; el worker lleva
+`SKIP_COLLECTSTATIC=1`. Vault es un servicio externo, y el proxy con TLS que
+tenga delante la máquina no forma parte del compose.
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose up -d --build
+docker compose exec netowl python manage.py load_catalogs            # primer arranque de un esquema
+docker compose exec netowl python manage.py create_admin --username <nombre>
+docker compose exec netowl python manage.py check_env           # TLS de la BD, rol, Redis, DEBUG
 ```
 
-No hay ningún paso previo: el compose trae sus valores por defecto, genera el
-certificado y siembra su Vault. Para entrar también por la IP de la máquina —que
-no se puede averiguar desde dentro de un contenedor— hay que declararla:
-
-```bash
-ENSAYO_HOSTS=192.168.1.50 docker compose -f deploy/docker-compose.yml up -d --build
-```
-
-El servicio `preparar` es quien hace posible el comando único. Corre una vez,
-antes que `web` y `nginx` (`depends_on: service_completed_successfully`), con la
-imagen de NetOwl porque ya trae `openssl` y `hvac`:
-
-1. Emite el certificado autofirmado, con `localhost`, `127.0.0.1` y
-   `ENSAYO_HOSTS` en el SAN.
-2. Lee el secreto **real** de Vault con las credenciales del `.env` del
-   repositorio y cambia solo tres claves: `SECURE_SSL` a `true`, y
-   `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` a esos mismos nombres. `SECRET_KEY`
-   y `DBCONFIG` se copian tal cual, que es lo que hace que la prueba valga.
-   (Si existe `deploy/ensayo/secreto.json`, se usa ése y no se lee ningún Vault
-   externo.)
-3. Lo escribe en el Vault local, en el **mismo** mount y la **misma** ruta, con
-   un AppRole de solo lectura sobre ese único secreto.
-
-> El secreto de producción escribe las claves con su nombre corto (`SECRET_KEY`,
-> `DEBUG`, `SECURE_SSL`) y no con el alias `DJANGO_*` que documenta
-> `.env.example`. `core/vault.py` acepta las dos formas (`populate_by_name`),
-> pero **no** conviene dejar las dos dentro del mismo secreto: el seeder pisa la
-> que ya está en lugar de añadir una segunda.
-
-El `role_id` y el `secret_id` del AppRole son valores fijos que lleva el propio
-compose. Es lo que evita el problema del huevo y la gallina —arrancar Vault,
-leer las credenciales que emite y solo entonces poder arrancar la aplicación— y
-no son un secreto: solo valen contra ese Vault en memoria, que muere con el
-contenedor.
-
-Lo único que no reproduce: el Vault del ensayo habla HTTP y guarda los secretos
-**en memoria**, así que reiniciar ese contenedor borra el secreto (un `up`
-normal lo vuelve a sembrar); y el certificado es autofirmado, de modo que el
-navegador avisa la primera vez y `curl` necesita `-k`.
-
-> `VAULT_DEV_ROOT_TOKEN_ID` tiene que ser un identificador de token válido:
-> letras, dígitos y guiones. Con un punto dentro, Vault arranca y muere con
-> `failed to create root token with ID "...": invalid request`.
-
-Primer arranque en un esquema nuevo:
-
-```bash
-docker compose -f deploy/docker-compose.yml exec web python manage.py cargar_catalogos
-docker compose -f deploy/docker-compose.yml exec web python manage.py crear_admin --usuario <nombre>
-```
-
-Lo que este montaje permite comprobar y `make dev` no:
-
-```bash
-curl -kI https://localhost/auth/login/   # Strict-Transport-Security, Set-Cookie con Secure
-curl -I  http://localhost/               # 301 a https, sin bucle
-```
-
-> **Ojo con `DB_SCHEMA`**: el ensayo habla con la base de datos real, así que el
-> esquema decide sobre qué datos escribe —una importación vacía y reescribe sus
-> tablas—. Por defecto es `netowl`; para apuntar a otro,
-> `DB_SCHEMA=ensayo docker compose -f deploy/docker-compose.yml up -d`.
+`migrate` toma un cerrojo de Postgres por esquema (ver
+`services/config/management/commands/migrate.py`), así que si la app y el worker
+arrancan a la vez y los dos migran, el segundo espera al primero en lugar de
+chocar.
 
 **Antes del corte de verdad**, lo que hay que cambiar en el Vault corporativo:
-`SECURE_SSL` a `true`, `DB_SSLMODE` a `require` (hoy está en `prefer`, y el
-seeder lo avisa por consola), y retirar `PERMITIR_HTTP_INSEGURO` del `.env` de
+`SECURE_SSL` a `true`, `DB_SSLMODE` a `require` (hoy está en `prefer`; `check_env`
+lo avisa), y retirar `PERMITIR_HTTP_INSEGURO` del `.env` de
 la máquina (ver `.env.example`).
 
 > Si se arranca el worker desde la línea de comandos, **no se debe pasar
@@ -260,13 +181,13 @@ primer mensaje). El log de un análisis concreto no está aquí sino en la colum
 | El análisis se queda en «En cola» para siempre | No hay worker, o no hay Redis. Comprobar el túnel y `make worker` |
 | El análisis pide turno y no avanza | Otro del mismo módulo tiene el cerrojo. Se reintenta cada 20 s |
 | 409 al lanzar un análisis | Ya hay uno abierto del **mismo módulo y periodo**. La interfaz se engancha a él |
-| 500 con `relation "<tabla>" does not exist` | Faltan migraciones en el esquema (`migrate`), no se ejecutó `copiar_desde_public` al separar el entorno, o esa tabla de análisis aún no se ha calculado nunca |
+| 500 con `relation "<tabla>" does not exist` | Faltan migraciones en el esquema (`migrate`), no se ejecutó `copy_from_public` al separar el entorno, o esa tabla de análisis aún no se ha calculado nunca |
 | La página carga vacía o rota tras un cambio | ¿Se renombró un fichero de `pages/`? Rompe la vista en tiempo de ejecución sin error de compilación |
 | Los assets dan 404 en desarrollo | Vite no está en el 5173 (puerto estricto), o falta `VITE_DEV_SERVER=1` |
 | 403 al hacer POST | Token CSRF viejo. El cliente lee la cookie antes que el meta precisamente por esto; comprobar que el meta `csrf-cookie-name` coincide con el entorno |
 | Los tickets de soporte salen todos como «Sin Especificar» en una dimensión | Odoo nombró esa columna de otra forma. El error de carga lista las cabeceras encontradas; añadir el alias en `SUPPORT_CSV_COLUMN_ALIASES` |
 | La importación de suscripciones devuelve 409 | Hay productos sin catalogar. **No se escribió nada**: registrarlos o ignorarlos y volver a subir |
-| El análisis de churn falla nada más empezar | `productos_fuera_de_catalogo()` encontró productos ya importados que hoy no están en el catálogo |
+| El análisis de churn falla nada más empezar | `products_outside_catalog()` encontró productos ya importados que hoy no están en el catálogo |
 | Una edición del catálogo no se ve en el worker | La instantánea cachea 60 s; las escrituras llaman a `reset_cache()` y cada análisis también, así que solo debería pasar en mitad de una ejecución ya iniciada |
 
 ## Convención de idioma
