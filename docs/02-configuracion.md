@@ -7,17 +7,9 @@ importarse**. Eso afecta a `runserver`, a cualquier comando de gestión, al
 worker de Celery y al contenedor. Sin red hacia Vault y sin un AppRole válido,
 nada levanta.
 
-Es también la razón de que `entrypoint.sh` ejecute `collectstatic` al arrancar
-el contenedor y no al construir la imagen: durante el build no hay red hacia
-Vault.
-
-> Al escribir código que no necesita base de datos, no se puede dar por hecho
-> que se pueda levantar el servidor para comprobarlo.
-
 ## Qué vive en `.env` y qué en Vault
 
-`.env` solo lleva lo necesario para **llegar** a Vault, más dos valores que no
-son secretos:
+`.env` contiene las variables de arranque de Vault y del entorno:
 
 | Variable | Para qué |
 |---|---|
@@ -29,11 +21,11 @@ son secretos:
 | `REDIS_SSH_HOST` *(dev)* | Host del túnel SSH que `scripts/dev.sh` abre hacia el Redis de la MV |
 | `REDIS_SSH_REMOTE_PORT` *(dev, opcional)* | Puerto remoto del túnel (6379 por defecto) |
 | `WORKER_CONCURRENCY` *(opcional)* | Análisis simultáneos del worker (2 por defecto) |
-| `VITE_DEV_SERVER` *(dev)* | Servir los assets desde Vite en vez del bundle compilado |
-| `SKIP_COLLECTSTATIC` *(contenedor worker)* | Salta `collectstatic` en el arranque |
+| `FRONTEND_HOST` *(Compose)* | Dominio permitido por Vite, sin esquema ni puerto |
+| `COMPOSE_REDIS_URL` *(Compose)* | Redis del backend y del worker, por defecto `redis://redis:6379/0` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` *(Compose)* | Inicialización de un volumen PostgreSQL vacío |
 
-Todo lo demás vive en **un único secreto KV v2** con esta forma (ver
-`.env.example`):
+Las credenciales que usa Django y los ajustes de seguridad viven en un secreto KV v2. Consulta `.env.example`.
 
 ```json
 {
@@ -89,8 +81,7 @@ permisos, los catálogos, el directorio de soporte, las sesiones,
   que nadie lo note.
 - **`django_migrations` es de cada esquema**, así que `migrate` crea y
   actualiza todo el entorno, incluido uno recién creado. Lo ejecutan
-  `entrypoint.sh` (salvo `SKIP_MIGRATE=1`, que lleva el worker) y
-  `scripts/dev.sh` en cada arranque.
+  `entrypoint.sh` al iniciar Gunicorn y `scripts/dev.sh` en desarrollo.
 - **Las cookies llevan el sufijo del entorno** (`netowl_sessionid_<ENV_SUFFIX>`),
   porque los dos entornos comparten host y el navegador no distingue puertos.
 
@@ -151,37 +142,24 @@ edición: sus `db_table` no llevan esquema y el `search_path` los resuelve.
 |---|---|---|
 | `SECURE_SSL_REDIRECT` | `DJANGOCONFIG.DJANGO_SECURE_SSL` | Arrastra a `SESSION_COOKIE_SECURE` y `CSRF_COOKIE_SECURE` |
 | `SECURE_HSTS_SECONDS` | 31 536 000 con SSL, 0 sin él | Con subdominios y preload |
-| `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_BROWSER_XSS_FILTER` | `True` | |
+| `SECURE_CONTENT_TYPE_NOSNIFF` | `True` | |
 | `X_FRAME_OPTIONS` | `DENY` | Clickjacking |
 | `SECURE_REFERRER_POLICY` | `same-origin` | |
 | `SESSION_COOKIE_AGE` | 8 horas | |
 | `MAX_UPLOAD_SIZE` | 100 MB | También `DATA_UPLOAD_MAX_MEMORY_SIZE` y `FILE_UPLOAD_MAX_MEMORY_SIZE` |
-| `INTERNAL_IPS` | `127.0.0.1`, `::1`, `10.3.0.41` | Django compara contra `REMOTE_ADDR`: **solo admite IP**, no nombres de host |
 
 Middlewares propios (`netowl_web/middleware.py`):
 
 - `AnonymousBodyLimitMiddleware` — un anónimo solo escribe en login y logout, con
   un cuerpo de como mucho `ANON_MAX_BODY_SIZE`; el resto recibe 401 JSON antes de
   leer el cuerpo.
-- `CSPMiddleware` — la cabecera Content-Security-Policy.
 
 Los límites de peticiones (429) y la matriz que ve React (`/api/auth/me/`) los
 resuelve `@endpoint`; ver [11 · Endpoints](11-api-endpoints.md).
 
-## Assets: `VITE_DEV_SERVER` no cuelga de `DEBUG`
+## Origen del frontend
 
-`USE_VITE_DEV_SERVER` decide si `backend/templates/app.html` carga los módulos desde
-`http://localhost:5173` o el bundle de `frontend/static/dist`.
-
-Antes esa decisión colgaba de `{% if debug %}`, que Django solo pone a `True`
-cuando `DEBUG` está activo **y además** `REMOTE_ADDR` figura en `INTERNAL_IPS`:
-abrir el `runserver` desde otra máquina de la red servía la plantilla apuntando
-a un bundle que en desarrollo no existe. Tampoco cuelga de `DEBUG` directamente:
-servir los assets desde Vite es una decisión de flujo de trabajo, no de
-seguridad, y atarla a `DEBUG` obligaría a encenderlo para poder desarrollar.
-
-`vite.config.ts` usa `strictPort: true` sobre el 5173 porque la plantilla
-apunta a ese puerto de forma fija: arrancar en otro serviría 404 silenciosos.
+Vite sirve la SPA en el puerto 8000 y reenvía `/api/` a Django en el 5173. El navegador usa el mismo origen para la página, la API y las cookies. En Compose, `FRONTEND_HOST` permite el dominio público y Nginx transmite el host y el protocolo originales.
 
 ## Celery y Redis
 
@@ -194,7 +172,7 @@ apunta a ese puerto de forma fija: arrancar en otro serviría 404 silenciosos.
 | `CELERY_WORKER_PREFETCH_MULTIPLIER` | `1` | Sin esto un worker se reserva tareas que no puede empezar y quedan invisibles |
 | `CELERY_TASK_SOFT_TIME_LIMIT` / `TIME_LIMIT` | 55 min / 60 min | El límite blando lanza `SoftTimeLimitExceeded`, que la tarea captura para dejar el job en error en vez de morir en silencio |
 | `visibility_timeout` | 2 h | **Mayor que el límite duro**, o Redis reentregaría el mensaje y la tarea correría dos veces |
-| `CELERY_WORKER_CONCURRENCY` | `WORKER_CONCURRENCY`, 2 | Subirlo tiene coste invisible: cada análisis carga el histórico completo de logs y abre sus conexiones contra un Postgres con `max_connections=100` |
+| `CELERY_WORKER_CONCURRENCY` | `WORKER_CONCURRENCY`, 2 | Subirlo tiene coste invisible: cada análisis carga el histórico completo de logs y abre sus conexiones contra PostgreSQL |
 | `ANALYSIS_JOB_STALE_SECONDS` | 15 min | Tras ese silencio un job «en curso» se da por muerto y deja de bloquear |
 | `ANALYSIS_LOCK_TIMEOUT` | 2 h | Caducidad del cerrojo de módulo. Mayor que el límite duro de la tarea |
 

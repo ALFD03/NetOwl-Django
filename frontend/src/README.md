@@ -66,9 +66,9 @@ analysis. `shared/ui/inputs/DayProgressBar` is the same component in all three.
 ## The three rules
 
 **1. `pages/` is only imported by `app/`.**
-Every page is registered in `app/routes.tsx` with the `/api/` endpoint that feeds it:
+Register every page and its permissions in `app/routes.tsx`. For routes backed by a query,
 `apiPage(endpoint, load)` fetches it with the URL's parameters and passes the JSON as
-props. Below the page, `usePageProps()` reads that data, `useVisit()` changes the URL's
+props. The route shows a skeleton while its initial data or component loads. Below the page, `usePageProps()` reads that data, `useVisit()` changes the URL's
 parameters (refetching without unmounting; `remount: true` starts the page afresh once
 the new data arrives). Nobody reloads by hand: every successful write, and every
 analysis that finishes, invalidates the query cache (`onDataChanged` in
@@ -230,9 +230,9 @@ it will read in the light one.
 - The choice (`claro` / `oscuro` / `sistema`, the default, which follows
   `prefers-color-scheme` live) is per browser, in `localStorage` (`netowl-tema`), set from
   the sidebar footer. `shared/hooks/useTheme` owns it; an inline script in
-  `templates/app.html` applies it before the first paint, so the two must agree on the key
+  `public/theme.js` applies it before the first paint, so the two must agree on the key
   and the rule.
-- Images with white lettering have `_light` variants in `frontend/static/img/`
+- Images with white lettering have `_light` variants in `frontend/public/static/img/`
   (`logo_sidebar_light.png`, `isotipo_sidebar_light.png`), derived from `logo_light.png`
   the same way as the dark ones.
 
@@ -297,8 +297,8 @@ prefer `dvh` to `vh`/`h-screen`: on a phone `100vh` includes the address bar.
    longest prefix.
 2. Create `features/<module>/` with `types.ts`, `hooks/`, `components/`, `index.ts`.
 3. Create the page shells under `pages/<Module>/` and register them in `app/routes.tsx`
-   with their endpoint; on the Django side, a `page(...)` route in the module's `urls.py`
-   and the endpoint in its `api_urls.py`.
+   with their permissions and endpoint. In Django register the endpoint in the module's
+   `api_urls.py`.
 
 ## Async actions
 

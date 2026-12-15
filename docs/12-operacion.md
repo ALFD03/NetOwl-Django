@@ -2,195 +2,48 @@
 
 ## Desarrollo
 
-```bash
-cp .env.example .env        # y rellenar VAULT_*, DB_SCHEMA, REDIS_URL
-make dev                    # el único comando de arranque
-```
-
-`make dev` llama a `scripts/dev.sh`, que levanta en paralelo, con los logs
-etiquetados y apagándose juntos con Ctrl-C:
-
-| Proceso | Prefijo | Qué es |
-|---|---|---|
-| Django | `[django]` | `runserver` en `:8000`, con `VITE_DEV_SERVER=1` |
-| Vite | `[vite]` | Assets en `:5173` (puerto estricto) |
-| Túnel SSH | `[tunel]` | Solo si hace falta y `REDIS_SSH_HOST` está en `.env` |
-| Worker | `[worker]` | Celery, **solo si hay un Redis respondiendo** |
-
-Antes de arrancar nada ejecuta `migrate --noinput`; sin nada pendiente no hace
-nada.
-
-### El túnel a Redis
-
-Redis no corre en local: vive en la MV de producción. Abrir el túnel a mano en
-otra terminal era un paso suelto que se olvidaba, y entonces los análisis se
-quedaban encolados sin explicación.
-
-- Si ya responde algo en `REDIS_URL`, **no abre nada** (o hay un Redis local, o
-  el túnel quedó abierto de antes; abrir otro solo daría *address already in
-  use*).
-- Con `REDIS_SSH_HOST` en `.env`, abre `ssh -N -L <puerto_local>:localhost:<remoto>`
-  y lo cierra al salir. **El puerto local sale de `REDIS_URL`**, para que no haya
-  dos sitios donde equivocarse; si no se puede leer, el script para con un error
-  en vez de construir un `-L :localhost:6379` que `ssh` aceptaría como puerto al
-  azar.
-- Usa `ExitOnForwardFailure=yes`: evita el peor caso, un `ssh` vivo que no
-  reenvía nada con el worker esperando a un Redis que nunca contestará.
-- La salida va por sustitución de proceso y no por una tubería, porque en una
-  tubería `$!` sería el pid del `sed` y matarlo dejaría el túnel abierto tras el
-  Ctrl-C.
-
-Sin `REDIS_SSH_HOST` sigue valiendo abrirlo a mano:
-
-```bash
-ssh -N -L 6379:localhost:6379 usuario@mv
-```
-
-**Sin Redis se puede desarrollar todo salvo lanzar un análisis**, que se quedaría
-encolado. Para levantar el worker suelto: `make worker`.
-
-## Comandos (`make` sin argumentos los lista)
+Configura `.env` con las variables de Vault, `DB_SCHEMA` y `REDIS_URL`. Ejecuta `make dev` y abre `http://localhost:8000`. Vite sirve la SPA y reenvía `/api/` a Django en `127.0.0.1:5173`. Si `REDIS_SSH_HOST` está definido y Redis aún no responde, el comando abre el túnel SSH. Celery arranca cuando Redis responde. Ctrl+C cierra los procesos iniciados por el script.
 
 | Comando | Qué hace |
 |---|---|
-| `make dev` | Lo anterior |
-| `make worker` | Solo el worker de Celery, con su log en su terminal |
-| `make check` | `manage.py check` + `tsc --noEmit` + `ruff check` + `eslint`. **Es la puerta antes de dar algo por terminado** |
-| `make lint` | `ruff check .` + `npm run lint` |
-| `make format` | `ruff format .` + `prettier --write frontend/src` (**reescribe ficheros**) |
-| `make build` | `tsc && vite build` → `frontend/static/dist` |
-| `make migrate` | Aplica las migraciones versionadas |
-| `make makemigrations` | Genera migraciones. **Revisar el archivo antes de commitear**: en `services/imports` el `db_table` se calcula, no se escribe fijo |
-| `make collectstatic` | Recolecta estáticos (lo hace también el entrypoint) |
+| `make check` | Comprueba Django, TypeScript, Ruff y ESLint |
+| `make lint` / `make format` | Revisa / aplica el formato de código |
+| `make build` | Compila el frontend en `frontend/dist/` |
+| `make migrate` | Aplica las migraciones del esquema configurado |
+| `make makemigrations` | Genera migraciones para revisar antes del commit |
+| `make worker` | Arranca solo Celery |
 
-El Makefile elige `.venv/bin/python` si existe, y si no `python`.
+Para verificar si los modelos requieren migraciones, usa `python manage.py makemigrations --check --dry-run` desde `backend/` con el entorno virtual activo. Para consultar el estado en PostgreSQL, usa `python manage.py showmigrations --plan`.
 
-Equivalentes de solo frontend en `package.json`: `dev`, `build`, `preview`,
-`lint`, `lint:fix`, `format`, `format:check`.
+## Producción y QA
 
-> **No hay batería de pruebas.** No existen `pytest` ni `vitest`: no hay que
-> inventarlos. Lo más cercano a una puerta es `make check`.
+1. Configura `.env` para el entorno. Fija `FRONTEND_HOST` al dominio público sin esquema ni puerto. Usa el dominio en `ALLOWED_HOSTS` de Vault y su origen HTTPS en `CSRF_TRUSTED_ORIGINS`. El backend y el worker usan `COMPOSE_REDIS_URL`, cuyo valor por defecto es `redis://redis:6379/0`.
+2. Conserva el volumen externo `aflores_postgres_data`. Para un entorno vacío créalo con `docker volume create aflores_postgres_data` y define `POSTGRES_PASSWORD` para inicializar la base. Si usas PostgreSQL de Compose, configura `DB_HOST=db` en Vault y usa las credenciales de esa base. El modo SSL debe coincidir con el servidor configurado.
+3. Ejecuta `docker compose up -d --build`. El backend aplica las migraciones al arrancar. El frontend construye la SPA con Vite y la sirve con `vite preview` detrás del Nginx existente. Django queda en la red interna. PostgreSQL conserva el puerto 5432 para los entornos de desarrollo que comparten esa base. Redis se publica en loopback para el túnel SSH.
+4. Nginx sigue apuntando al puerto 8000 del host y termina TLS. Mantén las cabeceras `Host`, `X-Forwarded-Proto` y `X-Forwarded-For`. En Vault, usa `DJANGO_SECURE_SSL=true` en producción.
 
-## Comandos de gestión propios
+El worker comparte la imagen del backend y consume la cola de Redis. Sin Celery, las solicitudes de análisis pueden quedar encoladas y la API sigue atendiendo consultas y CRUD.
 
-| Comando | Qué hace | Cuándo |
-|---|---|---|
-| `manage.py load_catalogs [--update]` | Siembra planes, zonas, sites, estados y coordinadores desde `data/*.json` | Al montar un entorno nuevo, o para la migración inicial |
-| `manage.py copy_from_public [--schema X] [--dry-run]` | Copia al esquema del entorno las tablas que antes se compartían en `public` | **Una vez por entorno**, al desplegar la separación de esquemas |
+### Comandos de gestión
 
-Cada esquema tiene su propia `django_migrations`, así que `migrate` basta para
-dejar completo un entorno nuevo. `copy_from_public` solo sirve para la
-transición desde `public`; ver [02 · Configuración](02-configuracion.md#la-separación-de-public-septiembre-de-2026).
+En Compose, ejecútalos con `docker compose exec backend python manage.py <comando>`. En desarrollo, ejecútalos desde `backend/` con el entorno virtual activo.
 
-## Producción
-
-La imagen se construye en tres etapas: el bundle con Node, las dependencias de
-Python, y un runtime que copia ambas cosas y corre como **usuario no-root**
-(`app`, uid 1001).
-
-```bash
-docker build -t netowl .
-
-# El contenedor que atiende HTTP
-docker run --env-file .env -p 8000:8000 netowl
-
-# El worker: la MISMA imagen, otro comando
-docker run --env-file .env -e SKIP_COLLECTSTATIC=1 netowl \
-  celery -A netowl_web worker
-```
-
-`CMD` por defecto:
-
-```
-gunicorn netowl_web.wsgi:application --bind 0.0.0.0:8000 --workers 5 \
-  --timeout 60 --forwarded-allow-ips "*" \
-  --max-requests 1000 --max-requests-jitter 100 --access-logfile -
-```
-
-Las tres opciones que no son obvias:
-
-- **`--forwarded-allow-ips "*"`**: sin ella gunicorn solo acepta las cabeceras
-  `X-Forwarded-*` si vienen de `127.0.0.1`, y Nginx no es `127.0.0.1` en la red
-  del compose. Al descartarlas, `SECURE_PROXY_SSL_HEADER` deja de ver el
-  `https`, `SECURE_SSL_REDIRECT` redirige, Nginx vuelve a entrar por HTTP y el
-  navegador da vueltas. El `"*"` es correcto **solo porque el contenedor no se
-  publica**: el único que le habla es el proxy.
-- **`--timeout 60`**: los 300s de antes eran para los análisis síncronos, que ya
-  corren en Celery.
-- **`--max-requests`**: recicla los workers cada tantas peticiones; pandas y
-  numpy retienen memoria entre análisis y el proceso solo crecía.
-
-`entrypoint.sh`, en orden:
-
-1. `collectstatic` (salvo `SKIP_COLLECTSTATIC=1`, que es lo que usa el worker:
-   no sirve estáticos y recolectarlos solo retrasa su arranque).
-2. `migrate --noinput` (salvo `SKIP_MIGRATE=1`, que lleva el worker: dos
-   contenedores migrando a la vez chocarían).
-3. `exec "$@"`.
-
-`collectstatic` se ejecuta **al arrancar el contenedor y no al construirlo**
-porque `settings.py` necesita Vault desde el momento en que se importa, y
-durante el build no hay red hacia él.
-
-El despliegue es el `docker-compose.yml` de la raíz: **cuatro contenedores**,
-Postgres (`db`), Redis, la app (`netowl`, gunicorn) y el worker de Celery. La app
-y el worker usan la misma imagen y solo cambian el comando; el worker lleva
-`SKIP_COLLECTSTATIC=1`. Vault es un servicio externo, y el proxy con TLS que
-tenga delante la máquina no forma parte del compose.
-
-```bash
-docker compose up -d --build
-docker compose exec netowl python manage.py load_catalogs            # primer arranque de un esquema
-docker compose exec netowl python manage.py create_admin --username <nombre>
-docker compose exec netowl python manage.py check_env           # TLS de la BD, rol, Redis, DEBUG
-```
-
-`migrate` toma un cerrojo de Postgres por esquema (ver
-`services/config/management/commands/migrate.py`), así que si la app y el worker
-arrancan a la vez y los dos migran, el segundo espera al primero en lugar de
-chocar.
-
-**Antes del corte de verdad**, lo que hay que cambiar en el Vault corporativo:
-`SECURE_SSL` a `true`, `DB_SSLMODE` a `require` (hoy está en `prefer`; `check_env`
-lo avisa), y retirar `PERMITIR_HTTP_INSEGURO` del `.env` de
-la máquina (ver `.env.example`).
-
-> Si se arranca el worker desde la línea de comandos, **no se debe pasar
-> `--queues`**: el nombre de la cola sale de `CELERY_TASK_DEFAULT_QUEUE`, que ya
-> incorpora el sufijo del entorno. Pasarlo a mano sería una segunda copia de la
-> verdad. Y `--concurrency` en la línea de comandos **anula silenciosamente**
-> `CELERY_WORKER_CONCURRENCY`.
-
-## Registros
-
-| Fichero | Qué lleva |
+| Comando | Uso |
 |---|---|
-| `logs/requests.log` | `django.request` |
-| `logs/app.log` | Los loggers `services` y `core` —todo el código propio—, también a consola |
+| `check_env` | Diagnostica Vault, base de datos, Redis y ajustes de Django |
+| `create_admin --username <nombre>` | Crea la primera cuenta administradora |
+| `load_catalogs [--update]` | Siembra los catálogos desde `backend/data/` |
+| `copy_from_public [--schema <esquema>] [--dry-run]` | Copia las tablas heredadas de `public` a un esquema vacío |
+| `reset_sales` | Restablece los datos de ventas que administra ese comando |
 
-Rotación de 10 MB × 5 ficheros, `delay=True` (el fichero no se crea hasta el
-primer mensaje). El log de un análisis concreto no está aquí sino en la columna
-`log` de su `AnalysisJob`, y su desenlace en `import_action_logs`.
+### Diagnóstico
 
-## Diagnóstico
-
-| Síntoma | Causa probable |
+| Síntoma | Dónde mirar |
 |---|---|
-| Nada arranca, ni `manage.py check` | Sin red hacia Vault, o `VAULT_*` incompletas. El error lo dice: *«Faltan variables de entorno para conectar con Vault»* |
-| *«Los secretos leídos de Vault no tienen la estructura esperada»* | Falta una clave del JSON. El mensaje da el campo y el motivo, **nunca el valor** |
-| El análisis se queda en «En cola» para siempre | No hay worker, o no hay Redis. Comprobar el túnel y `make worker` |
-| El análisis pide turno y no avanza | Otro del mismo módulo tiene el cerrojo. Se reintenta cada 20 s |
-| 409 al lanzar un análisis | Ya hay uno abierto del **mismo módulo y periodo**. La interfaz se engancha a él |
-| 500 con `relation "<tabla>" does not exist` | Faltan migraciones en el esquema (`migrate`), no se ejecutó `copy_from_public` al separar el entorno, o esa tabla de análisis aún no se ha calculado nunca |
-| La página carga vacía o rota tras un cambio | ¿Se renombró un fichero de `pages/`? Rompe la vista en tiempo de ejecución sin error de compilación |
-| Los assets dan 404 en desarrollo | Vite no está en el 5173 (puerto estricto), o falta `VITE_DEV_SERVER=1` |
-| 403 al hacer POST | Token CSRF viejo. El cliente lee la cookie antes que el meta precisamente por esto; comprobar que el meta `csrf-cookie-name` coincide con el entorno |
-| Los tickets de soporte salen todos como «Sin Especificar» en una dimensión | Odoo nombró esa columna de otra forma. El error de carga lista las cabeceras encontradas; añadir el alias en `SUPPORT_CSV_COLUMN_ALIASES` |
-| La importación de suscripciones devuelve 409 | Hay productos sin catalogar. **No se escribió nada**: registrarlos o ignorarlos y volver a subir |
-| El análisis de churn falla nada más empezar | `products_outside_catalog()` encontró productos ya importados que hoy no están en el catálogo |
-| Una edición del catálogo no se ve en el worker | La instantánea cachea 60 s; las escrituras llaman a `reset_cache()` y cada análisis también, así que solo debería pasar en mitad de una ejecución ya iniciada |
+| Django o Celery no arrancan | `docker compose logs backend worker`; revisa la conexión a Vault y PostgreSQL |
+| El dominio devuelve 403 antes de abrir la SPA | Comprueba `FRONTEND_HOST` y la cabecera `Host` que envía Nginx |
+| Hay redirecciones HTTPS repetidas o errores CSRF | Comprueba `X-Forwarded-Proto`, `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS` |
+| Los análisis permanecen en cola | Comprueba Redis, el estado del worker y que ambos procesos usen el mismo `DB_SCHEMA` y la misma URL Redis |
+| Una página devuelve 502 | Revisa `docker compose logs frontend backend` y que el backend haya terminado las migraciones |
 
-## Convención de idioma
-
-Comentarios, docstrings, mensajes de commit y textos de interfaz, **en
-español**. Hay que seguirlo al editar ficheros existentes.
+Los logs del backend y del worker también se guardan en el volumen `netowl_logs`. Consulta los detalles de Vault, cookies y cola en la [guía de configuración](02-configuracion.md).

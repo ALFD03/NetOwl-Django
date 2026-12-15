@@ -7,7 +7,7 @@ demás dependen de ella (`@endpoint`, vistas de página, matriz de permisos, sub
 |---|---|
 | `models.py` | Matriz de permisos, `Profile`, `PermissionGroup`, `ApiToken`, `SchemaSession` |
 | `auth.py` | Login con límite de fallos, matriz efectiva, `has_permission`, `can_act_on` |
-| `pages.py` | `page()`, `module_root()`, `root`, `login_page`, `LANDING_ROUTES` |
+| `landing.py` | Calcula la página de inicio a partir de los permisos efectivos |
 | `periods.py` | Periodos visibles sin `can_view_all_periods` |
 | `units.py` | Unidades de negocio visibles sin `can_view_all_business_units` |
 | `api/` | `@endpoint`, tokens y `/api/auth/` (sesión, tokens, usuarios y grupos) |
@@ -160,27 +160,9 @@ lectura abierta y las acciones cerradas.
 
 ---
 
-## Vistas de página (`pages.py`)
+## Navegación por permisos
 
-Todas las páginas sirven la misma plantilla con la SPA; la vista solo decide si
-se abre.
-
-| Función | Qué hace |
-|---|---|
-| `page(*perms, require_all=True)` | Vista de una página: sesión y permisos (todos, o basta uno con `require_all=False`). Para páginas detrás de dos puertas —el permiso del módulo *y* el de la página— apagar el módulo sigue cerrando la URL directa |
-| `module_root(PAGES)` | La raíz de un módulo: redirige a su primera página permitida |
-| `root` | `/`: al login sin sesión; con ella, a la primera página permitida |
-| `login_page` | `/auth/login/`; con sesión, a la página de inicio |
-
-### Qué recibe un usuario al que se le niega el acceso
-
-`deny()` redirige a `resolve_landing_url()`, que recorre `LANDING_ROUTES` y
-devuelve **la primera página que el usuario sí pueda abrir**, nunca la misma URL
-que se acaba de denegar. **Sin ninguna página disponible** responde 403 con un
-texto que dice que la cuenta no tiene ningún módulo asignado: cortar ahí evita un
-bucle de redirecciones. En `/api/` la negación es siempre un 403 JSON (`@endpoint`).
-
----
+`GET /api/auth/me/` devuelve la matriz efectiva y la primera página permitida según `landing.py`. React Router decide qué página abrir, envía al login cuando falta sesión y muestra el acceso denegado cuando la cuenta carece de páginas disponibles. La API verifica los permisos de cada petición con `@endpoint` y responde 403 cuando faltan.
 
 ## API de usuarios y grupos (`api/users.py`)
 

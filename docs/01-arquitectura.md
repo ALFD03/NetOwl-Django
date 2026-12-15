@@ -1,190 +1,90 @@
-# 01 · Arquitectura
+# Arquitectura
 
-## Qué es NetOwl
+NetOwl es un panel analítico interno para Netcom Plus VE. Procesa exportaciones CSV de Odoo y presenta indicadores de churn, lifetime, CRM, soporte, comisiones y reportes regulatorios. La aplicación combina una SPA en React con una API JSON en Django y PostgreSQL. Celery ejecuta los análisis largos; Redis transporta las tareas. Vault guarda la configuración sensible.
 
-Panel analítico interno de un ISP (Netcom Plus VE). Calcula, sobre exports de
-Odoo cargados como CSV:
+## Componentes
 
-- **Suscripciones / churn** — base activa, altas, bajas netas y brutas,
-  reactivaciones, cortes por impago, ARPU, clientes en plan gratuito, y el
-  desglose de todo ello por seis dimensiones, tanto al cierre del mes como día a
-  día.
-- **Lifetime** — cuánto duraron activas las suscripciones que se dieron de baja
-  en cada mes, desde su instalación: todas y solo las instaladas desde 2026.
-- **CRM** — efectividad del embudo comercial por etapa, riesgo de devolución a
-  la etapa 8 y tiempos de permanencia.
-- **Soporte** — cohortes mensuales de tickets, tiempos de asignación y cierre,
-  tasas de resolución/cancelación/rezago e incidencia por zona.
-- **Reporte ETA** — las matrices que se declaran a la reguladora.
+- `frontend/`: aplicación React 18, TypeScript y Vite. React Router controla las rutas, permisos y navegación.
+- `backend/`: Django 5.2 y Django REST Framework. Publica la API JSON bajo `/api/`.
+- `backend/core/`: configuración desde Vault, acceso a base de datos, periodos, nombres de tablas y catálogos compartidos.
+- `backend/services/`: dominios de negocio, como suscripciones, CRM, soporte, importaciones, catálogos, comisiones, encuestas, configuración y auditoría.
+- PostgreSQL: almacena los datos analíticos y los datos gestionados por Django.
+- Celery y Redis: ejecutan análisis en segundo plano y distribuyen sus tareas.
 
-## Las cuatro capas
+## Límites entre capas
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│  frontend/src                React + TypeScript (SPA)                 │
-│  pages/ → features/ → shared/     (la dependencia va en un solo  │
-│                                    sentido, ver frontend/src/README)  │
-└───────────────▲──────────────────────────────────────────────────┘
-                │ JSON de /api/<modulo>/<servicio>/ (sesión o token)
-┌───────────────┴──────────────────────────────────────────────────┐
-│  services/<dominio>/views*.py + urls.py + api_urls.py  Capa HTTP  │
-│  Vistas finas: parsear petición → llamar a analytics → responder  │
-└───────────────▲──────────────────────────────────────────────────┘
-                │ (los views importan de analytics, nunca al revés)
-┌───────────────┴──────────────────────────────────────────────────┐
-│  services/<dominio>/analytics/                 Capa analítica     │
-│  pandas + SQL. loader → dimensions → analyzer → queries           │
-└───────────────▲──────────────────────────────────────────────────┘
-                │
-┌───────────────┴──────────────────────────────────────────────────┐
-│  core/          Vault · DBConnector · Periodo · TableNames        │
-│                 utilidades de datos · catálogos (fixtures)        │
-└──────────────────────────────────────────────────────────────────┘
+La SPA solicita datos a la API; la API coordina cada dominio y delega el cálculo a su capa de analítica. La dependencia fluye en una sola dirección:
+
+```text
+frontend (pages → features → shared)
+    ↓ JSON por /api/
+services/<dominio>/views*.py
+    ↓
+services/<dominio>/analytics/ (pandas y SQL)
+    ↓
+core/ (base de datos, configuración y catálogos)
 ```
 
-Reglas que se mantienen en todo el repositorio:
+Las vistas deben ser finas: la lógica de cálculo vive en `analytics/`, no en la vista. `core/` no importa de `services/`, y las aplicaciones de dominio no se importan entre sí. La excepción deliberada es `services/imports/views.py`, que coordina los importadores de todos los dominios. La funcionalidad compartida entre aplicaciones pertenece a `services/config/` o `core/`.
 
-1. **`core/` no importa de `services/`.** La dependencia va siempre en el otro
-   sentido.
-2. **`views.py` importa de `analytics/`, nunca al revés.** La lógica de negocio
-   no vive en las vistas.
-3. **El backend nunca importa del frontend.**
-4. **Las apps no se importan entre sí salvo por sus puertas declaradas**: lo
-   compartido entre apps vive en `services/config/` (decoradores, subida de
-   CSV, permisos) o en `core/`. La excepción deliberada es
-   `services/imports/views.py`, que importa los importadores de los tres
-   dominios porque es el dueño único de la pantalla de importación.
+Cada dominio suele organizar su analítica en `config`, `loader`, `dimensions`, `analyzer` y `queries`. Sus responsabilidades son definir vocabularios, cargar datos, preparar dimensiones, calcular y persistir resultados, y consultar lo que muestran las vistas. Suscripciones amplía esta estructura con análisis de lifetime, ETA y objetivos.
 
-### Estructura de cada dominio
+## Datos
 
-```
-services/<dominio>/
-├── analytics/
-│   ├── config.py       Constantes del dominio: cabeceras del CSV, vocabularios
-│   ├── tables.py       Las tablas del dominio, con sus tipos (core.tables)
-│   ├── loader.py       CSV (core.exports) o base de datos → DataFrame
-│   ├── dimensions.py   Desgloses por dimensión
-│   ├── analyzer.py     Calcula y persiste con core.tables.replace / upsert
-│   └── queries.py      Lo que leen las vistas de los resultados ya calculados
-├── views.py            Capa HTTP
-└── urls.py
-```
+### Exportaciones CSV
 
-Los nombres son deliberados: moverse de `crm` a `support` no obliga a reaprender
-la disposición. `subscriptions` es el único que crece por encima de ese esquema
-(ver [06](06-servicio-subscriptions.md)).
+Los CSV de Odoo se leen mediante `core.exports` (`ExportSpec`, `read_export` e `iter_export`). La especificación valida las cabeceras obligatorias, tolera variaciones definidas, convierte vacíos en nulos y aplica tipos. El importador de cada dominio contiene las reglas propias de su exportación. Una exportación con columnas obligatorias ausentes produce `MissingColumns`, que la vista traduce a una respuesta HTTP 400.
 
-## Dos capas de acceso a datos, separadas a propósito
+### Base analítica
 
-| | `DBConnector` (`core/database.py`) | ORM de Django |
-|---|---|---|
-| **Quién lo usa** | Todo `services/*/analytics/` | Solo `services/config/models.py`, `services/imports/models.py` y `services/subscriptions/models.py` |
-| **Qué guarda** | Datos calculados y tablas cargadas del CSV | Usuarios, permisos, bitácora, trabajos de análisis, catálogos |
-| **Esquema** | Tablas declaradas con tipos en `services/*/analytics/tables.py`; `migrate` las pone al día | Migraciones versionadas |
-| **Carga masiva** | `COPY` en la misma transacción que el borrado del periodo (`core.tables.replace`) | — |
-| **Esquema Postgres** | Cualificado con `DB_SCHEMA` | Depende del modelo (ver [02](02-configuracion.md)) |
+La analítica usa `DBConnector` (`core/database.py`) y nombres de tabla centralizados en `TableNames` (`core/config.py`). Las tablas se declaran con tipos en `services/<dominio>/analytics/tables.py`; `migrate` las sincroniza y elimina las que ya no están declaradas.
 
-No es accidental: la analítica escribe tablas cuya forma cambia con cada métrica
-nueva, y modelarlas con el ORM obligaría a una migración por columna. Con
-`core.tables` una métrica nueva es una línea en el `tables.py` del dominio.
+Las escrituras analíticas usan `core.tables` dentro de `db.transaction()`: `replace` para reemplazar un resultado, `upsert` para actualizar filas por clave y `COPY` como mecanismo de carga. El ORM de Django se reserva para usuarios, permisos, trabajos de análisis, bitácora, catálogos, comisiones y auditoría. Sus migraciones son versionadas; las migraciones de `services/imports` requieren especial cuidado porque calculan el esquema de `db_table`.
 
-## Ciclo de vida de una petición de lectura
+Todo valor derivado de pandas que se envíe como JSON pasa por `clean_json_props` o `clean_json_nullable`, según si `NaN` representa ausencia de valor.
 
-1. El navegador pide `/subscriptions/analytics/`. Django
-   (`services/subscriptions/urls.py`) responde con `page("can_view_subs_analytics")`:
-   sin sesión, al login; sin permiso, a la primera página que el usuario sí pueda
-   abrir (`LANDING_ROUTES`); con él, la plantilla con la SPA.
-2. React Router (`frontend/src/app/routes.tsx`) monta la página con
-   `apiPage('/api/subscriptions/analytics/', …)`, que pide sus datos con los
-   parámetros de la URL.
-3. `@endpoint` (`services/config/api/endpoint.py`) comprueba de nuevo sesión o
-   token y permiso, y aplica el límite de peticiones.
-4. La vista llama a `analytics.queries.get_analytics_data(...)`, que lee las
-   tablas ya calculadas con `DBConnector`.
-5. La respuesta pasa por `clean_json_props` (o `clean_json_nullable`) para que
-   `JSON.parse` no se atragante con `NaN`/`Infinity`.
-6. La página recibe ese JSON como props. Cambiar de mes cambia la URL
-   (`useVisit`) y repite el paso 2 sin desmontar la página.
+## API y autenticación
 
-## Ciclo de vida de un análisis
+Toda la API vive bajo `/api/` y devuelve JSON. Sus rutas y esquemas existentes se mantienen estables. Los clientes pueden autenticarse con sesión y CSRF, o con `Authorization: Bearer` mediante un `ApiToken` con permiso `can_use_api`. Las peticiones autenticadas con token quedan registradas en auditoría.
 
-Los análisis tardan minutos: dentro de la petición chocaban con el 504 del proxy
-inverso y con el `--timeout 300` de gunicorn, que dejaba un mes con la mitad de
-los días escritos. Hoy corren en un worker de Celery.
+Las vistas se declaran con `@endpoint(...)` en `services/config/api`: ahí se indican método, permisos, límite de peticiones, modelos de consulta o cuerpo y errores. La vista devuelve datos, un código de estado junto con los datos, `None` para una respuesta 204, o lanza `ApiError`.
 
-```
-Navegador                Django (web)                 Redis          Worker Celery
-   │  POST …/run/             │                          │                  │
-   ├─────────────────────────►│ lanzar_analisis()        │                  │
-   │                          │  · valida el mes         │                  │
-   │                          │  · 409 si ya hay uno     │                  │
-   │                          │    igual abierto         │                  │
-   │                          │  · crea AnalysisJob      │                  │
-   │                          ├─ encola ────────────────►│                  │
-   │ ◄── 202 {job} ───────────┤                          ├─ entrega ───────►│
-   │                          │                          │      bloqueo_modulo()
-   │                          │                          │      fixtures.reset_cache()
-   │  GET …/jobs/<uuid>/      │                          │      runner(job, consola)
-   ├─────────────────────────►│ lee la fila AnalysisJob ◄┼──── log + progreso cada 2 s
-   │ ◄── estado, log, % ──────┤                          │                  │
-   │        (cada 2 s)        │                          │      marcar_fin() + historial
-```
+Los nombres de rutas, claves JSON, consultas y cuerpos de API están en inglés. Cada dominio declara un `KeyMap` en `api_keys.py` para traducir las claves de los datos internos. La vista traduce los cuerpos entrantes con `MAPA.back(...)`. Toda clave interna nueva que llegue a la API debe añadirse al mapa; los valores persistidos, como dimensiones, roles o slugs, no se traducen.
 
-Piezas clave:
+El frontend usa un proxy de mismo origen para `/api/`, por lo que no necesita CORS. `/api/auth/me/` establece la cookie CSRF incluso cuando responde 401 y expone su nombre mediante `X-CSRF-Cookie`. Otros clientes pueden usar Bearer contra la API pública.
 
-- **`services/imports/jobs.py`** — `launch_analysis()` (validar, rechazar el
-  duplicado exacto, crear la fila y encolar), `module_lock()` (cerrojo Redis
-  por módulo y entorno) y `JobConsole` (buffer de stdout que vuelca el log a la
-  fila cada 2 segundos).
-- **`services/imports/tasks.py`** — una sola tarea, `imports.run_analysis`,
-  y un diccionario `RUNNERS` que la especializa por módulo. **Para añadir un
-  análisis se registra su función en `RUNNERS`; no se escribe una segunda
-  tarea.**
-- **`AnalysisJob`** (`services/imports/models.py`) es la única fuente de verdad
-  del estado. Celery corre **sin backend de resultados** a propósito.
+## Permisos
 
-Concurrencia:
+El catálogo único de permisos está en `services/config/models.py`, en `VIEW_PERMISSION_FIELDS` y `ACTION_PERMISSION_FIELDS`. Los permisos se cierran por defecto y se comparten entre `Profile` y `PermissionGroup`. La API los aplica en `@endpoint(perms=...)` y responde 403 cuando faltan. La navegación y las rutas del frontend también aplican los permisos recibidos por la aplicación.
 
-- Varios análisis **de módulos distintos** corren en paralelo
-  (`CELERY_WORKER_CONCURRENCY`, por defecto 2).
-- Dos del **mismo módulo** nunca se solapan: comparten tabla, reescribirían el
-  mismo periodo y la primera escritura de un proceso puede ajustarla
-  (`core.tables.ensure`). El que llega segundo hace
-  `self.retry(countdown=20)` y libera el hueco del worker, quedándose visible
-  como `pending`.
-- Solo se rechaza (409) el **duplicado exacto**: mismo módulo y mismo periodo ya
-  abierto. En ese caso la respuesta lleva el job vivo para que el cliente se
-  enganche a él en vez de lanzar otro.
+Cuando se agrega un permiso hay que actualizar el modelo, crear su migración y mantener sincronizada la lista `INITIAL_PERMISSIONS` de `frontend/src/shared/constants/permissions.ts`. La lista del frontend debe coincidir con la del backend porque el formulario de usuarios nuevos envía la matriz completa.
 
-## Convenciones transversales
+## Análisis en segundo plano
 
-- **Progreso por `print`.** Los analizadores narran su avance por stdout y se
-  captura con `capture_console()` (`core/utils.py`). No se debe escribir un
-  `redirect_stdout` a mano.
-- **Pasos contables → barra de progreso.** `build_day_metrics()` recibe un
-  callback `progress(done, total, label)`; es lo que mueve la barra de
-  `AnalysisRunnerCard` y del aviso flotante `AnalysisQueueAlert`.
-- **Los endpoints de mutación llevan límite de peticiones** (`rate=` de
-  `@endpoint`): `2/m` para los que disparan un cálculo, `5/m` para las cargas de
-  CSV, `60/m` para el CRUD de catálogos. Los endpoints de sondeo
-  (`/api/imports/jobs/...`) van deliberadamente **sin** límite.
-- **Respuestas JSON-safe.** Todo lo que venga de pandas pasa por `clean_json_props`
-  o, cuando `NaN` significa "sin valor" y no cero, por `clean_json_nullable`.
+Los análisis que tardan minutos se ejecutan en Celery, nunca dentro de la petición web. `launch_analysis()` valida la solicitud, rechaza con HTTP 409 un trabajo duplicado del mismo módulo y periodo, crea `AnalysisJob` y encola `imports.run_analysis` (`services/imports/tasks.py`). Para registrar un análisis se añade su función al diccionario `RUNNERS`; no se crea una tarea nueva.
 
-## Mapa rápido de ficheros
+`AnalysisJob` es la fuente de verdad del estado; Celery no usa backend de resultados. El frontend consulta `/api/imports/jobs/<uuid>/`. Un cerrojo Redis (`module_lock()`) evita que se solapen dos análisis del mismo módulo. Los analizadores informan progreso con `print`, capturado por `capture_console()` (`core/utils.py`); los pasos contables usan `progress(done, total, label)`.
 
-| Ruta | Qué es |
-|---|---|
-| `manage.py`, `netowl_web/` | Proyecto Django: settings, urls, wsgi, middleware, Celery |
-| `core/` | Lo transversal sin dominio |
-| `services/config/` | Autenticación, perfiles y permisos |
-| `services/imports/` | Carga de CSV y ejecución de análisis |
-| `services/subscriptions/` | Churn, ciclo de vida, ETA y catálogos |
-| `services/crm/` | Embudo comercial |
-| `services/support/` | Tickets de soporte |
-| `frontend/src/` | React |
-| `backend/templates/app.html` | La única plantilla Django |
-| `data/Planes.json`, `data/Zonas.json` | Semilla inicial de los catálogos (solo los lee `load_catalogs`) |
-| `scripts/dev.sh` | Arranque de desarrollo |
-| `docker-compose.yml`, `Dockerfile`, `entrypoint.sh` | Empaquetado y despliegue |
-| `graphify-out/` | Grafo de conocimiento del repositorio (generado) |
+La cola incluye el sufijo de `DB_SCHEMA`, y cada entorno usa su propio índice Redis. Un worker consume solo las tareas de su esquema.
+
+## Desarrollo y despliegue
+
+`make dev` conserva el flujo local: carga configuración de Vault, aplica migraciones, inicia Django y Vite, abre el túnel SSH opcional a Redis y ejecuta el worker de Celery. `make worker` inicia solo el worker. La configuración de Vault sigue siendo necesaria: `.env` contiene el arranque de Vault, `DB_SCHEMA` y `REDIS_URL`; el resto de secretos y parámetros se validan en `core/vault.py`.
+
+En Compose:
+
+- `db` usa PostgreSQL 18 y conserva el volumen existente `aflores_postgres_data`.
+- `frontend` construye la SPA con Vite y la sirve con `vite preview` detrás del Nginx existente en `localhost:8000`. Nginx debe conservar `Host` y el protocolo original. `FRONTEND_HOST` indica el DNS público.
+- `backend` ejecuta Gunicorn en el puerto interno 5173 y aplica las migraciones.
+- `redis` conserva AOF y solo se publica en loopback para el túnel SSH.
+- `worker` usa la misma imagen del backend y es necesario para procesar análisis en cola.
+
+En Compose, configura `FRONTEND_HOST` con el nombre público. `COMPOSE_REDIS_URL` es opcional. Para inicializar una base vacía, configura `POSTGRES_PASSWORD`; si Django usa esa base, el host en Vault es `db`. Consulta los pasos en [Operación](12-operacion.md).
+
+Producción usa Python 3.11 y Django 5.2. El entorno virtual local puede tener versiones más nuevas; el código debe seguir siendo compatible con las versiones de producción.
+
+## Referencias
+
+- [Frontend](09-frontend.md): rutas, permisos, cliente API, CSRF y estructura React.
+- [Glosario](13-glosario.md): vocabulario de negocio para métricas y reportes.
+- [README de frontend](../frontend/src/README.md): reglas normativas para implementar interfaces.

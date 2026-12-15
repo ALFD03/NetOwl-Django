@@ -1,17 +1,14 @@
 # Documentación de NetOwl
 
-Documentación técnica completa del panel analítico de NetOwl (API Django + SPA de
+Documentación técnica completa del panel analítico de NetOwl (API Django REST Framework + SPA de
 React sobre PostgreSQL, con Celery para los análisis largos).
 
-Esta carpeta describe **el código tal y como está hoy en el árbol de trabajo**.
-Es complementaria, no sustituta, de los tres documentos que ya vivían en el
-repositorio:
+Empieza por la guía de puesta en marcha o las convenciones de React según el trabajo que necesites hacer.
 
 | Documento | Qué cubre |
 |---|---|
 | `README.md` (raíz) | Puesta en marcha, stack y despliegue. Es la puerta de entrada. |
 | `frontend/src/README.md` | Reglas de arquitectura de la capa React (capas, kit de UI, tokens). |
-| `CLAUDE.md` | Notas de diseño y el porqué de cada decisión, para asistentes de IA. |
 
 ## Índice
 
@@ -36,8 +33,8 @@ repositorio:
 
 ## Convenciones
 
-- **Idioma:** todo el código, comentarios, docstrings y textos de interfaz están
-  en español. Esta documentación también.
+- **Idioma:** identificadores y contratos de API en inglés. Los comentarios,
+  docstrings, textos de interfaz y documentación van en español.
 - **Sin batería de pruebas:** no existe `pytest` ni `vitest`. La única puerta es
   `make check` (`manage.py check` + `tsc --noEmit` + `ruff` + `eslint`).
 - **Las rutas de fichero** se citan como `ruta/archivo.py:línea` cuando ayuda a
