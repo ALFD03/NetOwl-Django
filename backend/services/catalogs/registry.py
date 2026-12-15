@@ -605,6 +605,7 @@ def _apply_membership(row: TeamMembership, data: dict, request) -> None:
                 row.team, row.role = team, role
     spec = ROLES[row.role]
     previous_spec = ROLES[previous_role] if previous_role else None
+    _dump_person(person, data, spec)
     person.save()
     _save_alias(person)
     row.person = person
