@@ -6,18 +6,18 @@ BACKEND := cd backend &&
 FRONTEND := cd frontend &&
 
 .DEFAULT_GOAL := help
-.PHONY: help dev worker build lint format check migrate makemigrations collectstatic
+.PHONY: help dev worker build lint format check migrate makemigrations
 
 help:  ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-dev:  ## Levanta Django (:8000), Vite (:5173), el tunel SSH a Redis y el worker
+dev:  ## Levanta Vite (:8000), Django (:5173), el tunel SSH a Redis y el worker
 	@./scripts/dev.sh
 
 worker:  ## Ejecuta el worker de Celery
 	$(BACKEND) $(PYTHON) -m celery -A netowl_web worker --loglevel=info
 
-build:  ## Compila el bundle de produccion en frontend/static/dist
+build:  ## Compila el bundle de produccion en frontend/dist
 	$(FRONTEND) npm run build
 
 lint:  ## Pasa ruff y eslint
@@ -38,6 +38,3 @@ migrate:  ## Aplica las migraciones versionadas
 
 makemigrations:  ## Genera migraciones (revisalas antes de commitear)
 	$(BACKEND) $(PYTHON) manage.py makemigrations
-
-collectstatic:  ## Recolecta estaticos (lo hace tambien el entrypoint del contenedor)
-	$(BACKEND) $(PYTHON) manage.py collectstatic --noinput

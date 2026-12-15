@@ -32,7 +32,7 @@ venv
 # El bundle lo compila la etapa de frontend; el node_modules local puede ser de
 # otra plataforma y taparia el `npm ci` limpio de esa etapa.
 **/node_modules
-frontend/static/dist
+frontend/dist
 
 # --- Desarrollo y despliegue: no se usan dentro del contenedor ---
 # El compose se lee desde fuera de la imagen; dev.sh y el Makefile son del puesto.

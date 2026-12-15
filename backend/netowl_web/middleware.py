@@ -1,6 +1,4 @@
-"""Middlewares propios: límite del cuerpo anónimo y Content-Security-Policy."""
-
-import secrets
+"""Límite del cuerpo de peticiones anónimas."""
 
 from django.conf import settings
 from django.http import JsonResponse
@@ -40,20 +38,3 @@ class AnonymousBodyLimitMiddleware:
             if length > self.limit:
                 return JsonResponse({"error": {"message": "Petición demasiado grande."}}, status=413)
         return self.get_response(request)
-
-
-class CSPMiddleware:
-    """Cabecera Content-Security-Policy de `settings.CSP_POLICY` con un nonce por petición."""
-
-    def __init__(self, get_response):
-        self.get_response = get_response
-        self.policy = "; ".join(
-            f"{directive} {' '.join(sources)}" for directive, sources in settings.CSP_POLICY.items()
-        )
-
-    def __call__(self, request):
-        request.csp_nonce = secrets.token_urlsafe(16)
-        response = self.get_response(request)
-        if "Content-Security-Policy" not in response.headers:
-            response.headers["Content-Security-Policy"] = self.policy.replace("{nonce}", request.csp_nonce)
-        return response

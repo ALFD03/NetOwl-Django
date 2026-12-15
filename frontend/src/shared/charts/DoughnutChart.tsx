@@ -10,6 +10,7 @@ import { useTheme } from '@/shared/hooks/useTheme';
 import { compactRing } from './compacto';
 import { centerTextPlugin } from './plugins';
 import { adaptToTheme } from './tema';
+import './register';
 
 interface DoughnutChartProps {
   data: ChartData<'doughnut'>;

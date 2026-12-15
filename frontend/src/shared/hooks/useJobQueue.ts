@@ -68,6 +68,7 @@ export function useJobQueue(): JobQueueState {
 
   useEffect(() => {
     let alive = true;
+    let activeRequest: AbortController | undefined;
 
     const poll = async () => {
       // Con la pestaña en segundo plano no hay nadie mirando el aviso: se
@@ -77,9 +78,12 @@ export function useJobQueue(): JobQueueState {
         return;
       }
 
+      activeRequest?.abort();
+      activeRequest = new AbortController();
+      const { signal } = activeRequest;
       try {
-        const snapshot = await jobsApi.queue();
-        if (!alive) return;
+        const snapshot = await jobsApi.queue(signal);
+        if (signal.aborted) return;
 
         setJobs(snapshot.jobs);
         setRunning(snapshot.running);
@@ -93,18 +97,18 @@ export function useJobQueue(): JobQueueState {
         if (gone.length > 0) {
           // Terminó algo, también si lo lanzó otra pestaña u otra persona: hay datos nuevos.
           notifyDataChanged();
-          const ended = await jobsApi.fetch(gone[0]).catch(() => null);
-          if (alive && ended) {
+          const ended = await jobsApi.fetch(gone[0], signal).catch(() => null);
+          if (!signal.aborted && ended) {
             setFinished(ended);
             setTimeout(() => alive && setFinished(null), FINAL_NOTICE_MS);
           }
         }
 
-        schedule(snapshot.jobs.length > 0 ? ACTIVE_INTERVAL_MS : IDLE_INTERVAL_MS);
+        if (!signal.aborted) schedule(snapshot.jobs.length > 0 ? ACTIVE_INTERVAL_MS : IDLE_INTERVAL_MS);
       } catch {
         // Un fallo de red o un despliegue en curso no deben dejar el aviso
         // sondeando en bucle: se espera el intervalo largo y se reintenta.
-        if (alive) schedule(IDLE_INTERVAL_MS);
+        if (!signal.aborted) schedule(IDLE_INTERVAL_MS);
       }
     };
 
@@ -127,6 +131,7 @@ export function useJobQueue(): JobQueueState {
 
     return () => {
       alive = false;
+      activeRequest?.abort();
       unsubscribe();
       if (timerRef.current) clearTimeout(timerRef.current);
     };

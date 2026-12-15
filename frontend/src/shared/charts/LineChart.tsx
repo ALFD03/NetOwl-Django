@@ -9,6 +9,7 @@ import { useTheme } from '@/shared/hooks/useTheme';
 import { seriesDatalabelColor } from './chartOptions';
 import { compactCartesian } from './compacto';
 import { adaptToTheme } from './tema';
+import './register';
 
 interface LineChartProps {
   data: ChartData<'line'>;

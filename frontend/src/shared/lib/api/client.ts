@@ -4,13 +4,10 @@
  * - Una escritura que sale bien avisa de que los datos cambiaron
  *   (`onDataChanged`): la app invalida su caché y lo que está en pantalla se
  *   vuelve a pedir.
- * - Un 401 fuera del login es una sesión caducada: se vuelve al login y, tras
- *   entrar, a la página donde se estaba.
+ * - Un 401 de una petición privada avisa de que la sesión caducó.
  */
 
 import axios from 'axios';
-
-import { applyCsrf } from '../http/csrf';
 
 /** Las que responden 401 como parte de su uso normal. */
 const OWN_401 = ['/api/auth/me/', '/api/auth/login/'];
@@ -23,6 +20,15 @@ const READ_METHODS = ['get', 'head', 'options'];
 type Listener = () => void;
 const listeners = new Set<Listener>();
 let pending: ReturnType<typeof setTimeout> | null = null;
+
+const sessionListeners = new Set<Listener>();
+
+export function onSessionExpired(listener: Listener): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
 
 /** Se llama cuando el servidor cambió datos (una escritura, un análisis terminado). */
 export function onDataChanged(listener: Listener): () => void {
@@ -41,11 +47,14 @@ export function notifyDataChanged(): void {
   }, 50);
 }
 
-export const apiClient = applyCsrf(axios.create({
+export const apiClient = axios.create({
+  withCredentials: true,
+  xsrfCookieName: 'csrftoken',
+  xsrfHeaderName: 'X-CSRFToken',
   headers: {
     Accept: 'application/json',
   },
-}));
+});
 
 apiClient.interceptors.response.use((response) => {
   const { method = 'get', url = '' } = response.config;
@@ -55,11 +64,9 @@ apiClient.interceptors.response.use((response) => {
   if (
     axios.isAxiosError(error) &&
     error.response?.status === 401 &&
-    !OWN_401.includes(error.config?.url ?? '') &&
-    !window.location.pathname.startsWith('/auth/login')
+    !OWN_401.includes(error.config?.url ?? '')
   ) {
-    const next = window.location.pathname + window.location.search;
-    window.location.assign(`/auth/login/?next=${encodeURIComponent(next)}`);
+    sessionListeners.forEach((listener) => listener());
   }
   return Promise.reject(error);
 });

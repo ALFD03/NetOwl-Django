@@ -2,7 +2,7 @@
 
 import { KeyRound, LogOut, Monitor, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTheme, type ThemePreference } from '@/shared/hooks/useTheme';
@@ -89,10 +89,11 @@ export function UserMenu({
   onToggleCollapsed,
 }: UserMenuProps) {
   const { logout } = useAuth();
+  const navigate = useNavigate();
   const isUsersPageActive = url.startsWith('/auth/users');
   const handleLogout = async () => {
     await logout();
-    window.location.assign('/auth/login/');
+    navigate('/auth/login/', { replace: true });
   };
   return (
     <div className="space-y-2 border-t border-slate-800 pt-4">

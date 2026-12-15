@@ -72,9 +72,11 @@ export interface JobQueue {
 }
 
 export const jobsApi = {
-  fetch: async (id: string) => (await apiClient.get<AnalysisJob>(`/api/imports/jobs/${id}/`)).data,
+  fetch: async (id: string, signal?: AbortSignal) =>
+    (await apiClient.get<AnalysisJob>(`/api/imports/jobs/${id}/`, { signal })).data,
 
-  queue: async () => (await apiClient.get<JobQueue>('/api/imports/jobs/queue/')).data,
+  queue: async (signal?: AbortSignal) =>
+    (await apiClient.get<JobQueue>('/api/imports/jobs/queue/', { signal })).data,
 
   /** Open run of a module, so a reloaded page can re-attach to it. */
   active: async (module: JobModule) =>

@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import colors from 'tailwindcss/colors';
 import plugin from 'tailwindcss/plugin';
 
-// Single source of truth for design tokens, shared with the TypeScript side via
-// `@/shared/constants/theme`. Never hardcode these hex values in components:
-// use the Tailwind class (`bg-surface-primary`) or import the token (chart canvases).
+// Los tokens se comparten con `@/shared/constants/theme`. Usa clases de Tailwind
+// en la interfaz e importa los tokens en los gráficos.
 const tokens = JSON.parse(
   readFileSync(new URL('./src/shared/constants/design-tokens.json', import.meta.url), 'utf8')
 );
@@ -15,49 +14,49 @@ const tokens = JSON.parse(
 // siempre y bajo `.light` cada tono toma el de su espejo (50↔950, 100↔900,
 // 400↔600…). Así la misma clase sigue siendo «texto tenue» o «fondo hundido» en
 // los dos temas. `brand` no se refleja: es el color de la marca en ambos.
-const PALETAS = [
+const PALETTES = [
   'slate', 'gray', 'zinc', 'neutral', 'stone', 'red', 'orange', 'amber', 'yellow', 'lime',
   'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia',
   'pink', 'rose',
 ];
-const ESPEJO = { 50: 950, 100: 900, 200: 800, 300: 700, 400: 600, 500: 500, 600: 400, 700: 300, 800: 200, 900: 100, 950: 50 };
+const MIRROR_SHADE = { 50: 950, 100: 900, 200: 800, 300: 700, 400: 600, 500: 500, 600: 400, 700: 300, 800: 200, 900: 100, 950: 50 };
 
 /** `#rrggbb` → `r g b`, el formato que admite `<alpha-value>` (`bg-slate-900/40`). */
-const canales = (hex) => {
+const rgbChannels = (hex) => {
   // `colors.white` es `#fff`: los de tres dígitos se expanden antes de leerlos.
-  const digitos = hex.length === 4 ? [...hex.slice(1)].map((d) => d + d).join('') : hex.slice(1);
-  const n = parseInt(digitos, 16);
+  const digits = hex.length === 4 ? [...hex.slice(1)].map((d) => d + d).join('') : hex.slice(1);
+  const n = parseInt(digits, 16);
   return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
 };
-const conVariable = (nombre) => `rgb(var(--c-${nombre}) / <alpha-value>)`;
+const withVariable = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 
-const oscuro = {};
-const claro = {};
-const paletas = {};
+const dark = {};
+const light = {};
+const palettes = {};
 
-for (const paleta of PALETAS) {
-  paletas[paleta] = {};
-  for (const [tono, espejo] of Object.entries(ESPEJO)) {
-    oscuro[`--c-${paleta}-${tono}`] = canales(colors[paleta][tono]);
-    claro[`--c-${paleta}-${tono}`] = canales(colors[paleta][espejo]);
-    paletas[paleta][tono] = conVariable(`${paleta}-${tono}`);
+for (const palette of PALETTES) {
+  palettes[palette] = {};
+  for (const [shade, mirror] of Object.entries(MIRROR_SHADE)) {
+    dark[`--c-${palette}-${shade}`] = rgbChannels(colors[palette][shade]);
+    light[`--c-${palette}-${shade}`] = rgbChannels(colors[palette][mirror]);
+    palettes[palette][shade] = withVariable(`${palette}-${shade}`);
   }
 }
 
-oscuro['--c-white'] = canales(colors.white);
-claro['--c-white'] = canales(tokens.light.white);
+dark['--c-white'] = rgbChannels(colors.white);
+light['--c-white'] = rgbChannels(tokens.light.white);
 
-const superficies = {};
-for (const [nombre, valor] of Object.entries(tokens.surface)) {
-  oscuro[`--c-surface-${nombre}`] = canales(valor);
-  claro[`--c-surface-${nombre}`] = canales(tokens.light.surface[nombre]);
-  superficies[nombre] = conVariable(`surface-${nombre}`);
+const surfaces = {};
+for (const [name, value] of Object.entries(tokens.surface)) {
+  dark[`--c-surface-${name}`] = rgbChannels(value);
+  light[`--c-surface-${name}`] = rgbChannels(tokens.light.surface[name]);
+  surfaces[name] = withVariable(`surface-${name}`);
 }
 
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
-    '../backend/templates/**/*.html',
+    './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   darkMode: 'class',
@@ -68,9 +67,9 @@ export default {
     screens: tokens.screens,
     extend: {
       colors: {
-        ...paletas,
-        white: conVariable('white'),
-        surface: superficies,
+        ...palettes,
+        white: withVariable('white'),
+        surface: surfaces,
         brand: tokens.brand,
       },
       fontFamily: {
@@ -81,8 +80,8 @@ export default {
   plugins: [
     plugin(({ addBase }) => {
       addBase({
-        ':root': { ...oscuro, colorScheme: 'dark' },
-        '.light': { ...claro, colorScheme: 'light' },
+        ':root': { ...dark, colorScheme: 'dark' },
+        '.light': { ...light, colorScheme: 'light' },
       });
     }),
   ],
