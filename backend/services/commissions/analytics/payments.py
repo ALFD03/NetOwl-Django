@@ -343,7 +343,7 @@ def compute_payments(
             growth = indicators.growths.get(m.key)
             p.detail["crecimiento_pct"] = growth
             if growth is None and p.team_sales:
-                p.warnings.append("Crecimiento de su unidad desconocido: las ventas de equipo no se pagan")
+                p.warnings.append("Crecimiento de las unidades asignadas desconocido: las ventas de equipo no se pagan")
             elif growth is not None:
                 p.detail["monto_por_venta_equipo"] = _step(growth, role_cond["escalon_crecimiento"])
         p.team_amount = round(p.team_amount, 2)
@@ -393,7 +393,7 @@ def compute_payments(
             churn = indicators.churns.get(m.key)
             p.detail["churn_bruto_pct"] = churn
             if churn is None:
-                p.warnings.append("Churn de su unidad desconocido: sin bono por churn")
+                p.warnings.append("Churn de las unidades asignadas desconocido: sin bono por churn")
             else:
                 amount = bonus_churn(churn, role_cond["bono_churn"])
                 if amount:

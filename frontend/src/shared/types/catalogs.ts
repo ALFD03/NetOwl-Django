@@ -268,7 +268,7 @@ export interface CatalogTeamRole {
   /** Si lleva un site (coordinadora de oficina). */
   site: boolean;
   /** Cuántas unidades de negocio lleva: una (coordinador de UN), varias (jefe, gerentes) o ninguna. */
-  units: '' | 'una' | 'varias';
+  units: '' | 'varias';
   /** El rol al que responde, si es supervisor y su equipo tiene uno. */
   manager: SalesRole | null;
   /** Las piezas de pago que admite (`PIEZAS_POR_ROL`). */

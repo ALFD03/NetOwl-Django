@@ -54,7 +54,7 @@ ROLES: dict[str, dict[str, Any]] = {
     "jefe_un": {"label": "Jefe de unidades de negocio", "channel": True, "supervisor": True, "user": False,
                 "units": "varias"},
     "coord_un": {"label": "Coordinador de unidad de negocio", "channel": True, "supervisor": True,
-                 "user": False, "units": "una"},
+                 "user": False, "units": "varias"},
     "gerente_un": {"label": "Gerente de unidad de negocio", "channel": True, "supervisor": True,
                    "user": False, "units": "varias"},
     "gerente_ops": {"label": "Gerente de operaciones", "channel": False, "supervisor": False,

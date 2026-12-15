@@ -170,8 +170,7 @@ registro y se avisa; una venta sin `Vendedor` no paga a ninguna oficina.
   luego el de su `Vendedor`). Quien está en varios equipos —el gerente de
   operaciones lo está en Aragua y La Victoria— se desempata con las demás personas de la venta.
 - **Las unidades de negocio de la venta** salen de la cadena supervisor → su
-  superior (`TeamMembership.manager`): el coordinador de UN lleva una, los jefes y
-  gerentes varias. Sin supervisor, las de quien vendió. Nada se deduce de la zona de la venta.
+  superior (`TeamMembership.manager`). Coordinadores, jefes y gerentes pueden llevar varias unidades. Sin supervisor, las de quien vendió. Nada se deduce de la zona de la venta.
 - **Cualquier rol puede ocupar cualquier columna.** Una coordinadora de oficina o un
   coordinador de UN también vende (`Medio`) y supervisa. Cada persona cobra una venta
   **una sola vez, con la regla de su rol en ese equipo**: quien vendió, la propia; los
@@ -197,10 +196,12 @@ función pura con doctests.
 | `bono_tramos` | Un monto único según las ventas propias (el último tramo alcanzado) |
 | `bono_por_asesor` | El supervisor cobra por **cada asesor suyo** que llega al tramo; el asesor es de quien más le supervisa |
 | `bono_por_unidad` | El jefe de UN: un monto por unidad × su % de ingresos (tope 100 %) |
-| `escalon_crecimiento` | El coordinador de UN: por venta de equipo, el monto alto si el crecimiento de su unidad llega al umbral (6 %), si no el bajo |
-| `bono_churn` | El coordinador de UN: según el churn bruto de su unidad (≤ 3 → 100$, ≤ 1,9 → 200$; vale el tramo más exigente que cumple) |
+| `escalon_crecimiento` | El coordinador de UN: por venta de equipo, el monto alto si el crecimiento consolidado de sus unidades llega al umbral (6 %), si no el bajo |
+| `bono_churn` | El coordinador de UN: según el churn bruto consolidado de sus unidades (≤ 3 → 100$, ≤ 1,9 → 200$; vale el tramo más exigente que cumple) |
 | `bono_empresa` | La administradora: por debajo del 100 % de ventas de la empresa, el monto proporcional (80 % → 80$); al 100 %, 100$; por encima, 120$ |
 | `factor` | Multiplica lo que cobra por ventas (propias + equipo): el % de ventas de su site o el promedio de sus unidades, con tope del 100 % |
+
+Para el coordinador de Carabobo, crecimiento y churn bruto se calculan sobre la suma de las bases iniciales de sus unidades. El crecimiento usa la variación total de clientes y el churn usa las bajas totales. Se aplica un escalón a sus ventas de equipo y un bono de churn al conjunto.
 
 Neto = (propias + equipo) × factor + PYME + bonos. **Los bonos no se multiplican
 por el factor.** La **PYME** la cobra solo quien la vendió, un `Plan.precio ×

@@ -33,6 +33,7 @@ Se lee del cierre del mes (`analyzer_churn_dimensiones`, dimension
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import Any
 
 from .queries import get_business_units_data, get_periods, get_sales_report_data, get_zones_config
@@ -118,7 +119,9 @@ class _Group:
         }
 
 
-def month_indicators(month: str) -> dict[str, Any] | None:
+def month_indicators(
+    month: str, *, unit_groups: Iterable[tuple[str, ...]] = (),
+) -> dict[str, Any] | None:
     """Los cumplimientos de `mes` por site, unidad de negocio y empresa; None si no esta analizado.
 
     ```
@@ -128,7 +131,8 @@ def month_indicators(month: str) -> dict[str, Any] | None:
     ```
 
     Cada `pct_*` es nulo en un grupo sin meta (todas sus zonas sin objetivo, o
-    sin base). Un site o una unidad que el mes no trae no aparece.
+    sin base). Los grupos de unidades suman las bases y bajas de las unidades
+    presentes en el mes antes de calcular sus tasas.
     """
     label = next((p for p in get_periods() if str(p).startswith(month)), None)
     if not label:
@@ -179,16 +183,29 @@ def month_indicators(month: str) -> dict[str, Any] | None:
         sites[site_name] = group.result()
         company.add(group)
 
-    units: dict[str, dict[str, Any]] = {}
+    units: dict[str, _Group] = {}
     for bu_group in (get_business_units_data(label).get("data") or []):
         if bu_group.get("is_rf"):
             continue
         def locate_unit(n, u=bu_group["coordinador"]):
             z = zones.get(_key(n["zona"]), {})
             return {"sucursal": n.get("sucursal"), "estado": z.get("estado"), "site": z.get("site"), "coordinador": u}
-        units[bu_group["coordinador"]] = sum_nodes(bu_group.get("nodes") or [], _LEVELS_FROM_UNIT, locate_unit).result()
+        units[bu_group["coordinador"]] = sum_nodes(bu_group.get("nodes") or [], _LEVELS_FROM_UNIT, locate_unit)
 
-    return {"sites": sites, "unidades": units, "empresa": company.result()}
+    grouped = {}
+    for names in unit_groups:
+        total = _Group()
+        for name in names:
+            if name in units:
+                total.add(units[name])
+        grouped[names] = total.result()
+
+    return {
+        "sites": sites,
+        "unidades": {name: group.result() for name, group in units.items()},
+        "grupos_unidades": grouped,
+        "empresa": company.result(),
+    }
 
 
 def site_sales_compliance(month: str) -> dict[str, dict[str, Any]] | None:
