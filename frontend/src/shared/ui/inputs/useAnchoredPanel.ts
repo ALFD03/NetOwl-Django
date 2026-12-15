@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface PanelCoords {
   top: number;
   left: number;
   width: number;
+  maxHeight: number;
 }
 
 interface Options {
@@ -54,13 +55,15 @@ export function useAnchoredPanel<T extends HTMLElement = HTMLDivElement>({
     // se salía por la derecha aunque `left` se recortara.
     const panelWidth = Math.min(width ?? r.width, window.innerWidth - 2 * MARGIN);
 
-    // Si no cabe debajo pero si encima, se abre hacia arriba.
-    const fitsBelow = r.bottom + MARGIN + estimatedHeight <= window.innerHeight;
-    const top = fitsBelow ? r.bottom + MARGIN : Math.max(MARGIN, r.top - MARGIN - estimatedHeight);
-
+    const height = panelRef.current?.scrollHeight ?? estimatedHeight;
+    const down = window.innerHeight - r.bottom - 2 * MARGIN;
+    const up = r.top - 2 * MARGIN;
+    const showBelow = height <= down || down >= up;
+    const maxHeight = Math.max(0, showBelow ? down : up);
+    const top = showBelow ? r.bottom + MARGIN : Math.max(MARGIN, r.top - MARGIN - height);
     const left = Math.max(MARGIN, Math.min(r.left, window.innerWidth - panelWidth - MARGIN));
 
-    setCoords({ top, left, width: panelWidth });
+    setCoords({ top, left, width: panelWidth, maxHeight });
   }, [width, estimatedHeight]);
 
   const open = useCallback(() => {
@@ -77,6 +80,10 @@ export function useAnchoredPanel<T extends HTMLElement = HTMLDivElement>({
       open();
     }
   }, [isOpen, open]);
+
+  useLayoutEffect(() => {
+    if (isOpen) reposition();
+  }, [isOpen, reposition]);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -10,9 +10,9 @@ import {
   MetricCard,
   NeonContainer,
   ProgressBar,
-  SparklineCard,
   YearSelector,
 } from '@/shared/ui';
+import { SparklineCard } from '@/shared/ui/metrics/charts';
 import { formatInteger } from '@/shared/utils';
 import type { useCrmDashboard } from '../hooks/useCrmDashboard';
 

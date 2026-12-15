@@ -9,7 +9,7 @@ import { Button, PeriodSelector, StatusMessage } from '@/shared/ui';
 import { BcvRateField, CurrentRateField } from './BcvRateFields';
 import { EtaFormsExportButton } from './EtaFormsExportButton';
 import { useCurrentBcvRate } from '../../hooks/useCurrentBcvRate';
-import type { SubscriptionEtaReportResponse } from '@/shared/types/subscriptions';
+import type { SubscriptionEtaReportResponse } from '@/shared/types/eta';
 
 interface EtaReportToolbarProps {
   period: string;

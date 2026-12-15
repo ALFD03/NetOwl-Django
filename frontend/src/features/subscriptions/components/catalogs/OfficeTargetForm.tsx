@@ -1,8 +1,8 @@
 /** El formulario del objetivo de ventas de las coordinadoras de oficina. */
 
-import { Target, X } from 'lucide-react';
+import { Target } from 'lucide-react';
 
-import { MonthPicker, SelectMenu } from '@/shared/ui';
+import { SelectMenu } from '@/shared/ui';
 import {
   FormActions,
   Field,
@@ -14,6 +14,7 @@ import {
 import { modalInputClass } from '@/features/subscriptions/lib/formClasses';
 import type { OfficeTargetDraft } from '@/features/subscriptions/lib/catalogDrafts';
 import type { CatalogSalesPerson } from '@/features/subscriptions/types';
+import { TargetSinceField } from './TargetForms';
 
 /** Valor del desplegable para el objetivo general (sin persona). */
 const GENERAL = '';
@@ -32,7 +33,6 @@ export function OfficeTargetForm({
   coordinatorOffices: CatalogSalesPerson[];
   onChange: (patch: Partial<OfficeTargetDraft>) => void;
 }) {
-  const sinceAlways = !value.since;
   return (
     <ModalForm onSubmit={onSubmit}>
       <FormBanner
@@ -75,27 +75,7 @@ export function OfficeTargetForm({
             onChange={(e) => onChange({ ventas: e.target.value })}
           />
         </Field>
-        <Field
-          label="Vigente desde"
-          hint="Vacío: desde siempre. Los meses anteriores conservan el objetivo que tenían."
-          action={
-            sinceAlways ? undefined : (
-              <button
-                type="button"
-                onClick={() => onChange({ since: '' })}
-                className="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-white"
-              >
-                <X className="h-3 w-3" /> Quitar fecha
-              </button>
-            )
-          }
-        >
-          <MonthPicker
-            value={value.since}
-            onChange={(since) => onChange({ since })}
-            placeholder="Desde siempre"
-          />
-        </Field>
+        <TargetSinceField value={value.since} onChange={(since) => onChange({ since })} />
       </FormColumns>
 
       <Field label="Nota" hint="Opcional: por qué se fijó.">

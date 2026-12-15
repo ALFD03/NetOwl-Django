@@ -27,7 +27,7 @@ export function useCommissionsReport(period: string, needsSales: boolean) {
     : null);
   const salesOptions = queryOptions({
     queryKey: ['commissions', 'sales', period],
-    queryFn: () => commissionsApi.sales<CommissionSale>(period),
+    queryFn: ({ signal }) => commissionsApi.sales<CommissionSale>(period, signal),
   });
   const salesQuery = useQuery({ ...salesOptions, enabled: needsSales });
   const sales = salesQuery.data;

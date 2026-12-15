@@ -12,7 +12,7 @@
  * la noticia es buena y no hacia dónde apunta la flecha.
  */
 
-import type { DayCardSpec, DayChartSpec } from '@/shared/ui';
+import type { DayCardSpec, DayChartSpec } from '@/shared/ui/metrics/charts';
 
 export const SUPPORT_DAY_CARDS: DayCardSpec[] = [
   { key: 'tickets_created', label: 'Creados', kind: 'flujo', color: 'slate', subValue: 'Entraron ese día' },

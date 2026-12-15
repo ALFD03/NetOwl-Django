@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+
+import { useAnchoredPanel } from './useAnchoredPanel';
 
 interface MonthPickerProps {
   value: string; // Formato 'YYYY-MM' (ej: '2026-08')
@@ -32,48 +34,10 @@ export function MonthPicker({
   disabled = false,
   className = '',
 }: MonthPickerProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // El panel se dibuja en un portal sobre el <body>, no dentro del componente.
-  // Posicionado en `absolute` quedaba recortado: la barra de herramientas de
-  // AppLayout es un contenedor con `overflow-y-auto`, y las tarjetas
-  // (NeonContainer) tienen `overflow-hidden`. Un `z-index` alto no salva eso,
-  // porque el recorte lo hace el ancestro, no el apilamiento.
-  const [coords, setCoords] = useState<{ top: number; left: number; height: number } | null>(null);
-
-  const reposition = useCallback(() => {
-    const trigger = containerRef.current;
-    if (!trigger) return;
-    const r = trigger.getBoundingClientRect();
-    const WIDTH = 288; // w-72
-    const MARGIN = 8;
-    // Alto real del panel cuando ya esta montado; en la primera pasada todavia
-    // no existe, asi que se estima y `useLayoutEffect` corrige tras medirlo.
-    const height = panelRef.current?.offsetHeight ?? 340;
-
-    // Si no cabe a la derecha, se alinea por el borde derecho del disparador.
-    const left = Math.max(MARGIN, Math.min(r.left, window.innerWidth - WIDTH - MARGIN));
-
-    // El disparador vive al pie de la pagina y esta no crece: abrir siempre
-    // hacia abajo dejaba el panel cortado por el borde de la ventana. Se elige
-    // el lado con hueco, y si no hay ninguno se ajusta el alto con scroll
-    // propio en vez de desbordar.
-    const down = window.innerHeight - r.bottom - MARGIN;
-    const up = r.top - MARGIN;
-    let top: number;
-    let available: number;
-    if (height <= down || down >= up) {
-      top = r.bottom + MARGIN;
-      available = down;
-    } else {
-      top = Math.max(MARGIN, r.top - MARGIN - height);
-      available = up;
-    }
-
-    setCoords({ top, left, height: available });
-  }, []);
+  const { isOpen, coords, triggerRef, panelRef, toggle, close } = useAnchoredPanel<HTMLButtonElement>({
+    width: 288,
+    estimatedHeight: 340,
+  });
 
   // Extraer año y mes actual del valor recibido o fecha actual
   const initialYear = value ? parseInt(value.split('-')[0], 10) : new Date().getFullYear();
@@ -87,42 +51,9 @@ export function MonthPicker({
     if (value) setDisplayYear(parseInt(value.split('-')[0], 10));
   }
 
-  // Cerrar al hacer clic fuera. El panel ya no es descendiente del contenedor
-  // (vive en el portal), asi que hay que comprobar los dos.
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (containerRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      setIsOpen(false);
-    };
-
-    // Si la pagina se desplaza o cambia de tamano, el panel tiene que seguir
-    // al boton: al estar en el <body> no se mueve solo. `true` en la captura
-    // para enterarse tambien del scroll de los contenedores internos.
-    const follow = () => reposition();
-
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('scroll', follow, true);
-    window.addEventListener('resize', follow);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('scroll', follow, true);
-      window.removeEventListener('resize', follow);
-    };
-  }, [isOpen, reposition]);
-
-  // Una vez montado el panel se vuelve a colocar con su alto medido: la
-  // primera colocacion se hace a ciegas porque el nodo aun no existe.
-  useLayoutEffect(() => {
-    if (isOpen) reposition();
-  }, [isOpen, reposition]);
-
   const handleSelectMonth = (monthNum: string) => {
     onChange(`${displayYear}-${monthNum}`);
-    setIsOpen(false);
+    close();
   };
 
   const handleCurrentMonth = () => {
@@ -131,7 +62,7 @@ export function MonthPicker({
     const curMonth = String(now.getMonth() + 1).padStart(2, '0');
     setDisplayYear(curYear);
     onChange(`${curYear}-${curMonth}`);
-    setIsOpen(false);
+    close();
   };
 
   // Etiqueta formateada para el botón (ej: "Agosto 2026")
@@ -146,16 +77,15 @@ export function MonthPicker({
   const selectedYearNum = value ? parseInt(value.split('-')[0], 10) : null;
 
   return (
-    <div ref={containerRef} className={`${className}`}>
+    <div className={className}>
       {/* BOTÓN DISPARADOR (SOLO LECTURA, NO SE PUEDE ESCRIBIR) */}
       <button
         type="button"
         disabled={disabled}
-        onClick={() => {
-          if (disabled) return;
-          if (!isOpen) reposition();
-          setIsOpen((wasOpen) => !wasOpen);
-        }}
+        ref={triggerRef}
+        onClick={toggle}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         className={`flex items-center gap-2.5 px-4 py-2 bg-surface-secondary border rounded-xl text-xs font-bold transition-all shadow-md ${
           isOpen
             ? 'border-brand ring-2 ring-brand/20 text-white'
@@ -172,14 +102,17 @@ export function MonthPicker({
       {isOpen && coords && createPortal(
         <div
           ref={panelRef}
-          style={{ top: coords.top, left: coords.left, maxHeight: coords.height }}
-          className="fixed z-[100] w-72 overflow-y-auto bg-surface-secondary border border-slate-700/80 rounded-2xl p-4 shadow-2xl backdrop-blur-xl"
+          role="dialog"
+          aria-label="Mes"
+          style={coords}
+          className="fixed z-[100] overflow-y-auto bg-surface-secondary border border-slate-700/80 rounded-2xl p-4 shadow-2xl backdrop-blur-xl"
         >
           
           {/* HEADER CON SELECTOR DE AÑO */}
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
             <button
               type="button"
+              aria-label="Año anterior"
               onClick={() => setDisplayYear((prev) => prev - 1)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             >
@@ -192,6 +125,7 @@ export function MonthPicker({
 
             <button
               type="button"
+              aria-label="Año siguiente"
               onClick={() => setDisplayYear((prev) => prev + 1)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             >
@@ -231,7 +165,7 @@ export function MonthPicker({
               type="button"
               onClick={() => {
                 onChange('');
-                setIsOpen(false);
+                close();
               }}
               className="text-slate-500 hover:text-rose-400 transition-colors"
             >

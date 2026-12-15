@@ -17,7 +17,7 @@ import { formatAmount, formatPctValue } from './format';
 import type {
   CommissionConditions, TeamRow, CommissionReport, CommissionPayment, SalesRole, CommissionSale,
 } from '../types';
-import type { PaymentTier } from '@/shared/types/subscriptions';
+import type { PaymentTier } from '@/shared/types/catalogs';
 
 // --- Las cifras de una persona ------------------------------------------------------
 

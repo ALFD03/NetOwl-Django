@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Activity, Clock, Users } from 'lucide-react';
-import { EmptyState, MetricCard, NeonContainer, ProgressBar, SparklineCard } from '@/shared/ui';
+import { EmptyState, MetricCard, NeonContainer, ProgressBar } from '@/shared/ui';
+import { SparklineCard } from '@/shared/ui/metrics/charts';
 import { formatInteger, formatOneDecimal } from '@/shared/utils';
 
 import type { useSupportDashboard } from '../../hooks/useSupportDashboard';

@@ -12,7 +12,7 @@ import {
   etaFormSheets,
   formRowCount,
 } from '../../lib/etaFormsExport';
-import type { EtaForms } from '@/shared/types/subscriptions';
+import type { EtaForms } from '@/shared/types/eta';
 
 interface EtaFormsExportButtonProps {
   /** Las tres hojas ya calculadas. Ausentes hasta que el periodo se recalcule. */

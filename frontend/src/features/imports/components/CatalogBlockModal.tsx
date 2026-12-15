@@ -10,7 +10,7 @@ import { EyeOff, Plus, ShieldAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, DataTable, Modal, StatusMessage, type Column } from '@/shared/ui';
-import type { PendingProduct } from '@/shared/types/subscriptions';
+import type { PendingProduct } from '@/shared/types/catalogs';
 import type { CatalogBlock } from '../lib/catalog';
 
 export interface CatalogBlockModalProps {

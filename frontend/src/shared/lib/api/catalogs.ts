@@ -1,7 +1,7 @@
 /** Cliente del módulo de Catálogos: el par de endpoints que escribe todos los catálogos. */
 
 import { apiClient } from './client';
-import type { CatalogKind } from '@/shared/types/subscriptions';
+import type { CatalogKind } from '@/shared/types/catalogs';
 
 /** Una fila de cualquier catálogo. Sin `id` es un alta. */
 export interface CatalogPayload extends Record<string, unknown> {

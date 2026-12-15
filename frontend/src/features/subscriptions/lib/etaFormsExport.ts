@@ -18,7 +18,7 @@ import type {
   EtaTelevisionForm,
   EtaTransportForm,
   EtaForms,
-} from '@/shared/types/subscriptions';
+} from '@/shared/types/eta';
 
 /** Valores que el impreso trae fijos para todas las filas. */
 const OPEN_STATUS = 'Abierto';

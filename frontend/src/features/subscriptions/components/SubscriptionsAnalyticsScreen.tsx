@@ -11,7 +11,8 @@ import {
   useSubscriptionsAnalyticsPage,
   type SubscriptionsAnalyticsProps,
 } from '@/features/subscriptions/hooks/useSubscriptionsAnalyticsPage';
-import { DayProgressBar, DaySummary } from '@/shared/ui';
+import { DayProgressBar } from '@/shared/ui';
+import { DaySummary } from '@/shared/ui/metrics/charts';
 
 export function SubscriptionsAnalyticsScreen(props: SubscriptionsAnalyticsProps) {
   const a = useSubscriptionsAnalyticsPage(props);

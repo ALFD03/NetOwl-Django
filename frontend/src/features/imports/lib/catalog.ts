@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import type { PendingProduct } from '@/shared/types/subscriptions';
+import type { PendingProduct } from '@/shared/types/catalogs';
 
 /**
  * Respuesta 409 de la importación de suscripciones cuando el export trae

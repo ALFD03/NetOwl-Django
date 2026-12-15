@@ -11,6 +11,6 @@ export function useRespondents(survey: string, period: string, isEnabled: boolea
     queryKey: ['surveys', 'respondents', survey, period],
     enabled: isEnabled,
     placeholderData: keepPreviousData,
-    queryFn: () => surveysApi.respondents<Respondent, SurveyResults>(survey, period),
+    queryFn: ({ signal }) => surveysApi.respondents<Respondent, SurveyResults>(survey, period, signal),
   });
 }

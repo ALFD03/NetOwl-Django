@@ -1,6 +1,6 @@
 /** Tipos del módulo de Comisiones: lo que mandan `services/commissions/views.py` y `analytics/`. */
 
-import type { PaymentParameters, SalesRole } from '@/shared/types/subscriptions';
+import type { PaymentParameters, SalesRole } from '@/shared/types/catalogs';
 
 export type { SalesRole };
 

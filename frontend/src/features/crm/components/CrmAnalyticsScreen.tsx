@@ -1,5 +1,6 @@
 import { AppLayout } from '@/shared/layout/AppLayout';
-import { DayBreakdownStatus, DayProgressBar, DaySummary } from '@/shared/ui';
+import { DayBreakdownStatus, DayProgressBar } from '@/shared/ui';
+import { DaySummary } from '@/shared/ui/metrics/charts';
 
 import { useCrmAnalyticsScreen } from '../hooks/useCrmAnalyticsScreen';
 import { CRM_DAY_CARDS, CRM_DAY_CHARTS } from '../lib/crmDaySummary';

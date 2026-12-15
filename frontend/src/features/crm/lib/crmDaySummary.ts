@@ -13,7 +13,7 @@
  * la noticia es buena y no hacia dónde apunta la flecha.
  */
 
-import type { DayCardSpec, DayChartSpec } from '@/shared/ui';
+import type { DayCardSpec, DayChartSpec } from '@/shared/ui/metrics/charts';
 
 export const CRM_DAY_CARDS: DayCardSpec[] = [
   { key: 'total_opportunities', label: 'Oportunidades', kind: 'flujo', color: 'slate', subValue: 'Creadas' },

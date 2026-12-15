@@ -7,7 +7,8 @@ import { SupportAnalyticsView } from './SupportAnalyticsView';
 import { SUPPORT_DAY_CARDS, SUPPORT_DAY_CHARTS } from '../lib/supportDaySummary';
 import { useSupportAnalyticsPage } from '../hooks/useSupportAnalyticsPage';
 import type { SupportAnalyticsProps } from '../types';
-import { DayProgressBar, DaySummary, DayBreakdownStatus } from '@/shared/ui';
+import { DayProgressBar, DayBreakdownStatus } from '@/shared/ui';
+import { DaySummary } from '@/shared/ui/metrics/charts';
 
 export function SupportAnalyticsScreen(props: SupportAnalyticsProps) {
   const {

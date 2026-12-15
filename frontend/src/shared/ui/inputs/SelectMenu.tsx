@@ -197,8 +197,8 @@ export function SelectMenu({
       {isOpen && coords && createPortal(
         <div
           ref={panelRef}
-          style={{ top: coords.top, left: coords.left, minWidth: coords.width }}
-          className="fixed z-[100] flex max-h-[340px] flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-surface-secondary shadow-2xl"
+          style={{ ...coords, maxHeight: Math.min(coords.maxHeight, 340) }}
+          className="fixed z-[100] flex flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-surface-secondary shadow-2xl"
         >
           {withSearch && (
             <div className="border-b border-slate-800 p-1.5">
