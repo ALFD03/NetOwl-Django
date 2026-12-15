@@ -18,6 +18,7 @@
 # Para subir una version: cambiela aqui, reconstruya y pase `make check`.
 
 django==5.2.17
+djangorestframework==3.18.3
 gunicorn==26.2.0
 whitenoise==6.12.0
 pandas==2.3.3

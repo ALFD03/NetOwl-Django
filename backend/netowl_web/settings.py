@@ -161,6 +161,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",  # Requerido por auth
     "django.contrib.sessions",      # Soporte de sesiones
     "django.contrib.messages",      # Framework de mensajes (flash)
+    "rest_framework",
     "services.subscriptions",       # Suscripciones y churn
     "services.crm",                 # CRM: efectividad y tiempos
     "services.project",

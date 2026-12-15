@@ -26,7 +26,6 @@ habria que descartar tantas entradas por la derecha como saltos de confianza.
 """
 
 import ipaddress
-import json
 
 
 def client_ip(request) -> str:
@@ -59,14 +58,8 @@ def user_login(group, request) -> str:
     cubo nuevo por cada variante. Sin nombre se cuenta por IP: devolver la
     cadena vacia volveria a crear el cubo comun.
     """
-    name = ""
-    if request.content_type == "application/json":
-        try:
-            data = json.loads(request.body or b"{}")
-        except (ValueError, UnicodeDecodeError):
-            data = {}
-        if isinstance(data, dict):
-            name = data.get("username") or ""
+    if request.content_type.partition(";")[0].strip().lower() == "application/json":
+        name = request.data.get("username") or ""
     else:
         name = request.POST.get("username", "")
     name = str(name).strip().casefold()
