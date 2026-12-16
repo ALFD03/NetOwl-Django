@@ -6,7 +6,7 @@
  * Sin elección guardada se sigue al sistema operativo (`prefers-color-scheme`), y
  * cambia en vivo si el sistema cambia.
  *
- * La clase de `<html>` la pone primero un script en línea de `templates/app.html`,
+ * La clase de `<html>` la pone primero `public/theme.js`,
  * antes de que cargue el CSS; esto solo la mantiene al día. La clave y la regla
  * tienen que ser las mismas en los dos sitios.
  */

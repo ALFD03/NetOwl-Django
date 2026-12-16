@@ -1,9 +1,7 @@
 """
 Configuración de Django para el proyecto NetOwl.
 
-Define todos los parámetros de la aplicación Django que sirve el
-sitio del analizador de churn: base de datos, plantillas, archivos
-estáticos, middleware, aplicaciones instaladas, etc.
+Configura la API, la base de datos y los servicios de NetOwl.
 
 Los valores sensibles se leen de HashiCorp Vault (ver core/vault.py).
 Si Vault no está accesible, la aplicación no arranca.
@@ -24,12 +22,9 @@ from core.vault import get_config
 # Configuración sensible (Django + base de datos) obtenida de Vault
 config = get_config()
 
-# backend/ y la raíz del repo (que contiene frontend/, logs/ y staticfiles/).
+# Rutas de backend y de la raíz del proyecto.
 BASE_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BASE_DIR.parent
-
-LOGIN_URL = "/auth/login/"
-LOGOUT_REDIRECT_URL = "/auth/login/"
 
 # --- Seguridad ---
 # Modo debug: deshabilitar en producción (DJANGOCONFIG.DJANGO_DEBUG=false)
@@ -156,17 +151,18 @@ ANON_MAX_BODY_SIZE = 16 * 1024
 
 # --- Aplicaciones instaladas ---
 INSTALLED_APPS = [
-    "django.contrib.staticfiles",   # Servir archivos estáticos
     "django.contrib.auth",          # Autenticación de usuarios
     "django.contrib.contenttypes",  # Requerido por auth
     "django.contrib.sessions",      # Soporte de sesiones
-    "django.contrib.messages",      # Framework de mensajes (flash)
+    "rest_framework",
     "services.subscriptions",       # Suscripciones y churn
     "services.crm",                 # CRM: efectividad y tiempos
+    "services.project",
     "services.support",             # Soporte: cohortes de tickets
     "services.imports",             # Carga de CSV y ejecucion de analisis
     "services.catalogs",           # Catalogos de referencia (vistas; modelos en subscriptions)
     "services.commissions",          # Comisiones de la fuerza de ventas
+    "services.surveys",             # Encuestas de instalados y de bajas
     "services.config",              # Autenticacion y permisos
     "services.audit",               # Auditoría (label `auditoria`)
 ]
@@ -175,8 +171,6 @@ INSTALLED_APPS = [
 # Cadena de middleware ejecutado en cada petición/respuesta
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",              # Seguridad (HSTS, etc.)
-    "netowl_web.middleware.CSPMiddleware",                        # Cabecera CSP (ver CSP_POLITICA)
-    "whitenoise.middleware.WhiteNoiseMiddleware",                 # Servir estáticos en producción
     "django.contrib.sessions.middleware.SessionMiddleware",       # Manejo de sesiones
     "django.middleware.common.CommonMiddleware",                  # Varios (URL slashes, etc.)
     "django.middleware.csrf.CsrfViewMiddleware",                  # Protección CSRF
@@ -187,69 +181,11 @@ MIDDLEWARE = [
     "netowl_web.middleware.AnonymousBodyLimitMiddleware",
     # Antes del limitador, para anotar tambien los 429.
     "services.audit.middleware.AuditMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",       # Mensajes flash
     "django.middleware.clickjacking.XFrameOptionsMiddleware",     # Protección clickjacking
 ]
 
 # módulo raíz de las URLs
 ROOT_URLCONF = "netowl_web.urls"
-
-# Servir los assets desde el dev-server de Vite en vez del bundle compilado.
-# Es una decision de flujo de trabajo, no de seguridad: por eso tiene su propia
-# variable y no cuelga de DEBUG (ver context_processors.vite_dev_server).
-USE_VITE_DEV_SERVER = os.getenv("VITE_DEV_SERVER", "").lower() in {"1", "true", "yes"} or DEBUG
-
-# --- Content Security Policy ---
-# Solo se ejecuta el JavaScript servido por la propia aplicacion y los dos
-# <script> en linea de app.html, que llevan el nonce de la peticion: un
-# script inyectado (en un nombre de producto, un comentario de un ticket...)
-# no corre aunque llegue a pintarse. Los estilos en linea siguen permitidos
-# porque React los usa en atributos `style` (anchos de barras, framer-motion) y
-# Vite los inyecta en desarrollo; un estilo no ejecuta codigo.
-#
-# En desarrollo se anaden el servidor de Vite y su websocket de recarga.
-#
-# La aplica `netowl_web.middleware.CSPMiddleware`, no la CSP nativa de Django:
-# esa existe desde Django 6 y el contenedor corre 5.2 (ver requirements.txt).
-# `{nonce}` lo sustituye el middleware en cada peticion.
-_VITE = ["http://localhost:5173"] if USE_VITE_DEV_SERVER else []
-CSP_POLICY = {
-    "default-src": ["'self'"],
-    "script-src": ["'self'", "'nonce-{nonce}'", *_VITE],
-    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", *_VITE],
-    "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
-    "img-src": ["'self'", "data:", "blob:"],
-    "connect-src": ["'self'", *_VITE, *(["ws://localhost:5173"] if _VITE else [])],
-    "object-src": ["'none'"],
-    "base-uri": ["'self'"],
-    "form-action": ["'self'"],
-    "frame-ancestors": ["'none'"],
-}
-# Django compara INTERNAL_IPS contra REMOTE_ADDR, asi que solo admite direcciones
-# IP: los hostnames que habia aqui nunca llegaron a coincidir. Esta lista decide
-# la variable `debug` de las plantillas (ver backend/templates/app.html).
-INTERNAL_IPS = ["127.0.0.1", "::1", "10.3.0.41"]
-
-# --- Configuración de plantillas ---
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],
-        # También buscar dentro de las carpetas templates de cada app
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.debug",
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-                "netowl_web.context_processors.csrf_cookie_name",
-                "netowl_web.context_processors.vite_dev_server",
-                "netowl_web.context_processors.csp_nonce",  # el nonce de los <script> de app.html
-            ],
-        },
-    },
-]
 
 # --- Base de datos (PostgreSQL) ---
 # Los parámetros de conexión se obtienen de Vault (DBCONFIG)
@@ -268,26 +204,6 @@ DATABASES = {
             "options": f"-c search_path={DB_SCHEMA}",
         },
     }
-}
-
-# --- Archivos estáticos (CSS, JS, imágenes) ---
-# URL base para los archivos estáticos
-STATIC_URL = "static/"
-# Directorios adicionales donde Django buscará archivos estáticos
-STATICFILES_DIRS = [ROOT_DIR / "frontend" / "static"]
-# Directorio donde se recolectan los estáticos para producción (collectstatic)
-STATIC_ROOT = ROOT_DIR / "staticfiles"
-
-# --- Almacenamiento de archivos ---
-STORAGES = {
-    # Almacenamiento por defecto (sistema de archivos local)
-    "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
-    },
-    # Almacenamiento para archivos estáticos (usa WhiteNoise con compresión y manifest)
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
-    },
 }
 
 # Aplicación WSGI para servidores compatibles
@@ -379,7 +295,7 @@ CACHES = {
 # defecto (REMOTE_ADDR) todos los usuarios comparten cubo detras de Nginx, y el
 # limite de 2/m de los calculos se convertia en un 2/m para toda la empresa.
 # El porque de una funcion y no de `"HTTP_X_FORWARDED_FOR"` esta en el modulo.
-RATELIMIT_IP_META_KEY = "netowl_web.ratelimit.ip_cliente"
+RATELIMIT_IP_META_KEY = "netowl_web.ratelimit.client_ip"
 
 # --- Campos auto-generados ---
 # Tipo de campo por defecto para claves primarias auto-generadas

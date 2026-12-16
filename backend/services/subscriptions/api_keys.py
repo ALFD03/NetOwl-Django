@@ -16,6 +16,10 @@ CHURN_KEYS = {
     "nuevos_mes": "new_in_month",
     "ingresos": "inflows",
     "bajas": "churned",
+    "churn_bruto_promedio_pct": "avg_gross_churn_pct",
+    "cohorte": "cohort",
+    "cohorte_perdida": "cohort_lost",
+    "churn_cohorte_pct": "cohort_churn_pct",
     "crecimiento": "growth",
     "churn_neto_pct": "net_churn_pct",
     "churn_bruto_pct": "gross_churn_pct",
@@ -59,6 +63,7 @@ TARGET_KEYS = {
 
 SUBS_KEYS = KeyMap(CHURN_KEYS, TARGET_KEYS, {
     "dimensiones": "dimensions",
+    "resumen_anual": "year_summary",
     "valor": "value",
     "dia": "day",
     "dias": "days",

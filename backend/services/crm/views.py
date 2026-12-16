@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.day_metrics import previous_month
 from core.utils import clean_periods, request_int
 from services.config.api import ApiError, endpoint
 from services.config.periods import (
@@ -11,6 +12,7 @@ from services.config.periods import (
     sees_all_periods,
     visible_period,
     visible_periods,
+    visible_year,
 )
 from services.crm.analytics import (
     get_crm_close_history,
@@ -25,25 +27,19 @@ from services.crm.api_keys import CRM_KEYS
 PERIOD_DENIED = "Acceso denegado. Solo puedes ver el último periodo evaluado."
 
 
-def _metric_totals(request, period: str | None) -> dict:
-    """El global, o solo el último periodo si la cuenta no ve todos."""
-    if sees_all_periods(request):
-        return get_crm_metric_totals(period)
-    if not period:
-        return {"resumen_global": {}, "tiempo_por_etapa": [], "efectividad": [], "historico_tendencias": []}
-    return get_crm_metric_totals(only=period)
-
-
 @endpoint(perms=["can_view_crm", "can_view_crm_dashboard"], require_all=True, keys=CRM_KEYS)
 def dashboard(request):
-    """El promedio global y su serie histórica."""
-    periods = visible_periods(request, get_crm_periods())
-    period = visible_period(request, request.GET.get("period"), get_crm_periods)
-    return {
-        "metrics": _metric_totals(request, period),
-        "periods": periods,
-        "selectedPeriod": period or (periods[0] if periods else ""),
-    }
+    """La serie del año `?year=` (o del más reciente) y la efectividad de su último mes."""
+    years, year, periods = visible_year(request, get_crm_periods(), request.GET.get("year"))
+    return {"metrics": get_crm_metric_totals(periods), "years": years, "year": year}
+
+
+def _previous_series(request, month: str | None) -> dict:
+    """La serie ligera del mes anterior, si la cuenta puede ver más de un periodo."""
+    if not month or not sees_all_periods(request):
+        return {}
+    previous = previous_month(month)
+    return {"previous_month": previous, "previous_series": get_crm_day_series(previous).get("serie", {})}
 
 
 @endpoint(perms=["can_view_crm_analytics"], keys=CRM_KEYS)
@@ -51,7 +47,8 @@ def analytics(request):
     """Las dimensiones del periodo y su global, al corte `?day=` o al último calculado.
 
     Trae además la serie ligera del mes (el global de cada día): mover la barra
-    de días solo pide el desglose a `day-metrics/`.
+    de días solo pide el desglose a `day-metrics/`. Con `can_view_all_periods`,
+    también la del mes anterior, que es la referencia del mismo día.
     """
     periods = visible_periods(request, get_crm_periods())
     period = visible_period(request, request.GET.get("period"), lambda: periods)
@@ -79,6 +76,7 @@ def analytics(request):
             "dias_disponibles": available,
             "dia": active_day,
             "serie": series.get("serie", {}),
+            **_previous_series(request, target),
         },
         "periods": periods,
         "selectedPeriod": target or "",

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { formatDateValue, formatPctValue } from '../lib/format';
 import { minThatPays } from '../lib/payroll';
 import type { SalesRole, CommissionSale } from '../types';
-import type { PaymentTier } from '@/shared/types/subscriptions';
+import type { PaymentTier } from '@/shared/types/catalogs';
 
 const DIRECTION_TONE = 'border-violet-500/30 bg-violet-500/10 text-violet-300';
 

@@ -4,8 +4,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, BookMarked, Briefcase, EyeOff, Link2, Network, Plus, ShieldAlert } from 'lucide-react';
 
 import { AppLayout } from '@/shared/layout/AppLayout';
+import { NotificationTabs } from '@/shared/layout/NotificationTabs';
 import { Button, DataTable, EmptyState, Modal, NeonContainer, SelectMenu, type Column } from '@/shared/ui';
-import { useCatalogs } from '@/features/subscriptions/hooks/useCatalogs';
+import { useNotificationsCatalog } from '../../hooks/catalogs/useNotificationsCatalog';
 import type {
   CatalogArea,
   CatalogIgnoredProduct,
@@ -86,8 +87,10 @@ const suggestedRole = (role: PendingPerson['role']) => ROLE_UI[role].short;
  * recarga sin moverse: la fila desaparece de su lista y se sigue con la
  * siguiente. Ir a la página del grupo obligaba a volver después de cada una.
  */
-export function NotificationsView({ pending, ignored, areas, options }: CatalogsNotificationsProps) {
-  const c = useCatalogs({ initialView: 'pendientes', sites: options.sites, states: options.states });
+export function NotificationsView({
+  pending, ignored, areas, options, section, sectionLabel,
+}: CatalogsNotificationsProps & { section: string; sectionLabel: string }) {
+  const c = useNotificationsCatalog(options.sites, options.states);
 
   // Selección de personas por registrar, por literal: es lo que las
   // identifica entre recargas. Lo que ya no está en la lista (se registró o
@@ -270,16 +273,20 @@ export function NotificationsView({ pending, ignored, areas, options }: Catalogs
 
   return (
     <AppLayout
+      subpage={sectionLabel}
       toolbar={
-        <CatalogBar
-          active={c.view}
-          onChange={(key) => c.setView(key as typeof c.view)}
-          create={create}
-          tabs={[
-            { key: 'pendientes', label: `Por registrar (${pendingTotal})`, icon: AlertTriangle },
-            { key: 'ignorados', label: `Ignorados (${ignored.length})`, icon: EyeOff },
-          ]}
-        />
+        <>
+          <NotificationTabs active={section} />
+          <CatalogBar
+            active={c.view}
+            onChange={(key) => c.setView(key as typeof c.view)}
+            create={create}
+            tabs={[
+              { key: 'pendientes', label: `Por registrar (${pendingTotal})`, icon: AlertTriangle },
+              { key: 'ignorados', label: `Ignorados (${ignored.length})`, icon: EyeOff },
+            ]}
+          />
+        </>
       }
     >
       <CatalogErrorView c={c} withNotice />
@@ -351,7 +358,7 @@ export function NotificationsView({ pending, ignored, areas, options }: Catalogs
           {lists.length === 0 && !pending.ventas && (
             <EmptyState
               title="Ninguna lista de pendientes"
-              description="Las listas de pendientes son de Productos, Estructura y Ventas, y no administras ninguno de los tres."
+              description="Tu cuenta necesita permiso para administrar esta lista."
               icon={<ShieldAlert />}
             />
           )}

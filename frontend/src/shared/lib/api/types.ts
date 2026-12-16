@@ -6,3 +6,8 @@ export interface ApiMessageResponse {
   period_label?: string;
   computed_days?: number;
 }
+
+export interface ApiStatusResponse {
+  status: string;
+  message: string;
+}

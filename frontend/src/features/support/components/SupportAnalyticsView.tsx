@@ -32,7 +32,7 @@ export function SupportAnalyticsView({ data, dimension }: Props) {
   } = data;
   const { can } = usePermissions();
   const resultsHref = can(PERMISSIONS.VIEW_SUPPORT_RESULTS) && period
-    ? `/support/results/?period=${encodeURIComponent(period)}#detalle`
+    ? `/support/results/?period=${encodeURIComponent(period)}`
     : undefined;
 
   if (!hasGroups) {

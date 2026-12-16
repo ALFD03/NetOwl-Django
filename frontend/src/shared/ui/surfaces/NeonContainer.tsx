@@ -5,6 +5,7 @@
  */
 
 import type { ReactNode, FC } from 'react';
+import { cn } from '@/shared/lib/cn';
 import type { NeonTheme } from '../theme/types';
 
 export type { NeonTheme };
@@ -17,6 +18,7 @@ interface NeonContainerProps {
   icon?: ReactNode;
   headerAction?: ReactNode;
   className?: string;
+  bodyClassName?: string;
   noPadding?: boolean;
 }
 
@@ -28,6 +30,7 @@ export const NeonContainer: FC<NeonContainerProps> = ({
   icon,
   headerAction,
   className = '',
+  bodyClassName,
   noPadding = false,
 }) => {
   const themeStyles: Record<NeonTheme, { card: string; title: string; iconBg: string }> = {
@@ -88,7 +91,7 @@ export const NeonContainer: FC<NeonContainerProps> = ({
           {headerAction && <div className="min-w-0 max-w-full">{headerAction}</div>}
         </div>
       )}
-      <div className={noPadding ? 'flex-1 min-w-0' : 'p-4 sm:p-6 flex-1 min-w-0'}>
+      <div className={cn('flex-1 min-w-0', !noPadding && 'p-4 sm:p-6', bodyClassName)}>
         {children}
       </div>
     </div>

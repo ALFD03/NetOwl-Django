@@ -619,7 +619,8 @@ clasificar y bloquearía el reporte entero.
 | `get_churn_close(periodos=None)` | Las filas de `analyzer_cierre_historico`, tipadas y ordenadas de más reciente a más antigua |
 | `get_dimensions(periodos=None)` | `{periodo, dimensiones: {dim: [valores]}}` |
 | `get_periods()` | Las etiquetas de periodo disponibles |
-| `get_dashboard_data()` / `get_analytics_data(periodos)` | Composiciones de las anteriores |
+| `get_cohort_loss(primero, ultimo)` | Los activos al cierre de `primero` y cuántos no siguen activos al cierre de `ultimo` |
+| `get_analytics_data(periodos)` | Composición de las anteriores |
 | `get_zones_config()` | Mapa de zonas + `siteOrder` para que el cliente reagrupe sin ir al servidor |
 | `get_sales_report_data(periodo, dia)` | Site → Tecnología → Nodos, con subtotales |
 | `get_business_units_data(periodo, dia)` | Coordinador → Nodos, más el resumen FTTH global y el bloque RF |
@@ -637,6 +638,25 @@ Dos detalles que importan:
 
 Una zona que no esté en el catálogo se agrupa en «Otros / Desconocido» con la
 tecnología por defecto, en vez de perderse.
+
+### El rendimiento del año (`analytics/year.py`)
+
+El Dashboard va por año (`?year=`, por defecto el más reciente). Además de la
+media mensual de sus meses muestra el **rendimiento del año** en una fila, que
+calcula `year_summary(cierres)`:
+
+- **Base inicio**: `activos_inicio` del mes más antiguo calculado del año.
+- **Instalaciones del año**: la suma de `nuevos_mes`.
+- **Crecimiento del año**: de la base inicio a la base final.
+- **Churn promedio del año**: la media del churn bruto de cada mes.
+- **Churn del año** (cohorte, `get_cohort_loss`): de los activos al cierre del
+  mes más antiguo calculado, los que no están activos al cierre del último. Las
+  bajas que se reactivaron dentro del año no cuentan y las instalaciones del año
+  no entran en la cohorte. Se toma el cierre y no el inicio del primer mes
+  porque solo el cierre guarda el listado de órdenes (`analyzer_activos_cierre`).
+- **Base final**: `activos_final` del último mes calculado.
+
+Las tarjetas del año no usan el semáforo: sus umbrales son mensuales.
 
 ---
 

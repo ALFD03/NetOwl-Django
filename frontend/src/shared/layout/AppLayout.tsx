@@ -7,9 +7,6 @@
  * - Por debajo: el menú pasa a un cajón detrás de una hamburguesa, y la barra
  *   de filtros deja de ser pegajosa — en un teléfono, filtros más barra de días
  *   fijos dejarían libre un tercio de la pantalla.
- *
- * Monta también el aviso flotante de la cola de análisis, que por eso sigue
- * visible al cambiar de pantalla.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -19,7 +16,6 @@ import { useLocation } from 'react-router-dom';
 
 import { useAuth } from '@/shared/auth/AuthContext';
 import { resolveLocation } from '@/shared/constants/navigation';
-import { AnalysisQueueAlert } from './AnalysisQueueAlert';
 import { MobileNavDrawer, MobileTopBar, Sidebar } from './Sidebar';
 
 interface Props {
@@ -138,11 +134,6 @@ export function AppLayout({ children, title, subpage, toolbar }: Props) {
           {children}
         </motion.div>
       </main>
-
-      {/* Los analisis corren en el worker y sobreviven al cambio de pagina:
-          este aviso los sigue desde cualquier pantalla. No pinta nada cuando
-          no hay ninguno. */}
-      <AnalysisQueueAlert />
     </div>
   );
 }

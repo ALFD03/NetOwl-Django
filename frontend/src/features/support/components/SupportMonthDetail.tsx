@@ -10,45 +10,37 @@
 import { useState } from 'react';
 import { Layers } from 'lucide-react';
 
-import { EmptyState } from '@/shared/ui';
+import { ActionBar, EmptyState } from '@/shared/ui';
 import { useSupportAnalytics } from '../hooks/useSupportAnalytics';
 import type { SupportAnalyticsProps, SupportDimension } from '../types';
-import { SupportAnalyticsFilters } from './analytics/SupportAnalyticsFilters';
+import { SupportBreakdownFilters } from './analytics/SupportAnalyticsFilters';
 import { SupportBreakdownModal } from './analytics/SupportBreakdownModal';
 import { SupportDimensionPanel } from './analytics/SupportDimensionPanel';
 import { SupportIncidenceTable } from './analytics/SupportIncidenceTable';
-import { useVisit } from '@/shared/page/PageData';
 
 interface Props {
   analyticsData?: SupportAnalyticsProps['analyticsData'];
-  periods: string[];
-  selectedPeriod: string;
+  period: string;
 }
 
-export function SupportMonthDetail({ analyticsData, periods, selectedPeriod }: Props) {
-  const visit = useVisit();
+export function SupportMonthDetail({ analyticsData, period }: Props) {
   const [selectedGroup, setSelectedGroup] = useState('');
   const [dimension, setDimension] = useState<SupportDimension>('zona');
 
-  const data = useSupportAnalytics({ analyticsData, periods, selectedPeriod }, selectedGroup, dimension);
-  const { period, activeGroupName, hasGroups, dimensionRows, zones, breakdown, openBreakdown, closeBreakdown } = data;
-
-  // El histórico de arriba no cambia con el mes: sólo se pide el detalle.
-  const changeMonth = (period: string) =>
-    visit({ period });
+  const data = useSupportAnalytics({ analyticsData, selectedPeriod: period }, selectedGroup, dimension);
+  const { activeGroupName, hasGroups, dimensionRows, zones, breakdown, openBreakdown, closeBreakdown } = data;
 
   return (
     <div className="space-y-6">
-      <SupportAnalyticsFilters
-        periods={periods}
-        selectedPeriod={period}
-        onPeriodChange={changeMonth}
-        groups={data.groupOptions}
-        selectedGroup={activeGroupName}
-        onGroupChange={setSelectedGroup}
-        selectedDimension={dimension}
-        onDimensionChange={setDimension}
-      />
+      <ActionBar>
+        <SupportBreakdownFilters
+          groups={data.groupOptions}
+          selectedGroup={activeGroupName}
+          onGroupChange={setSelectedGroup}
+          selectedDimension={dimension}
+          onDimensionChange={setDimension}
+        />
+      </ActionBar>
 
       {!hasGroups ? (
         <EmptyState

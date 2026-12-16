@@ -2,7 +2,7 @@
 
 ## API `/api/<módulo>/<servicio>/`
 
-Una sola API para la SPA y para cualquier otro cliente. Cada vista se declara con
+La API de Django REST Framework sirve a la SPA y a otros clientes HTTP. Cada vista se declara con
 `@endpoint` (`services/config/api/endpoint.py`), que resuelve método,
 autenticación, permisos, límite de peticiones, validación con pydantic y errores.
 Cada módulo cuelga sus rutas de su `api_urls.py`, incluido en `api_patterns`
@@ -12,12 +12,19 @@ auditoría, y el nombre de la ruta es la acción.
 **Autenticación**, en los mismos endpoints:
 
 - **Sesión** (la SPA): cookie de sesión + cabecera `X-CSRFToken` en las escrituras.
-  `GET /api/auth/me/` entrega la cookie CSRF.
+  `GET /api/auth/me/` entrega la cookie CSRF y publica su nombre en `X-CSRF-Cookie`, incluso con 401.
 - **Token** (otras apps): `Authorization: Bearer nwl_…`. Actúa con los permisos
   vigentes de la cuenta dueña, que además necesita `can_use_api`. No usa CSRF.
   Toda petición con token, también las lecturas, queda en auditoría (canal `api`,
   token y duración); un token inválido, revocado o caducado responde 401 y también
   se anota. Los tokens se gestionan en `/auth/tokens/`.
+
+Los clientes HTTP pueden usar `/api/` en el dominio público. Para una SPA en otro dominio, publica `/api/` mediante el proxy de ese frontend y autentica las llamadas desde el servidor que guarda el token de integración.
+
+```bash
+curl -H "Authorization: Bearer $NETOWL_API_TOKEN" \
+  https://netowl.ejemplo.com/api/auth/me/
+```
 
 **Permisos**: `a o b` basta con uno; `a y b` exige los dos. Los superusuarios
 pasan siempre. «Sesión o token» es cualquier cuenta autenticada; «sesión» y
@@ -28,7 +35,7 @@ Los endpoints que se sondean (jobs) van sin límite a propósito.
 
 **Respuestas**: éxito → el JSON de datos (200/201) o 204 sin cuerpo. Error →
 `{"error": {"message": "...", "details": ...}}` con 400 (parámetros), 401, 403,
-404, 405, 409 (conflicto de negocio), 429, 500 o 502 (BCV caído). Una ruta
+404, 405, 409 (conflicto de negocio), 415 (tipo de contenido no admitido), 429, 500 o 502 (BCV caído). Una ruta
 inexistente bajo `/api/` responde 404 JSON.
 
 Los GET de página devuelven exactamente lo que pinta la página de la SPA; los
@@ -176,14 +183,26 @@ slugs de equipo, áreas y piezas de pago (`propia`, `equipo`, `factor`, `bono_*`
 | GET | `/api/commissions/conditions/` | `can_manage_commissions` | — | La ventana de pago y los % PYME de cada plan. |
 | POST | `/api/commissions/conditions/save/` | `can_manage_commissions` | 30/m | Guarda la ventana de pago. Solo afecta a lo que se calcule después. |
 
+### `/api/surveys/`
+
+| Método | Ruta | Permiso | Límite | Qué hace |
+|---|---|---|---|---|
+| GET | `/api/surveys/installed/`, `/api/surveys/churned/` | `can_view_surveys` | — | La encuesta de un mes (`?period=YYYY-MM`; sin él, el último cerrado): avance por mes, preguntas activas y permisos. |
+| GET | `/api/surveys/settings/` | `can_manage_surveys` | — | Las preguntas y opciones de las dos encuestas, con lo desactivado y sus conteos. |
+| GET | `/api/surveys/respondents/` | `can_view_surveys` | — | La lista de un mes (`?survey=&period=`) y sus resultados. Se audita. |
+| GET | `/api/surveys/answers/` | `can_view_surveys` | — | Lo que contestó un encuestado (`?id=`). |
+| POST | `/api/surveys/periods/open/` | `can_answer_surveys` | 10/m | Abre o actualiza la lista del mes desde Suscripciones. 409 si el mes no cerró o no hay lista. |
+| POST | `/api/surveys/periods/delete/` | `can_delete_surveys` | 10/m | Borra un mes con sus respuestas. Exige `confirmation` (el mes escrito a mano). |
+| POST | `/api/surveys/answers/save/` | `can_answer_surveys` | 120/m | Guarda las respuestas de un cliente y lo da por completado. 400 si faltan obligatorias. |
+| POST | `/api/surveys/status/save/` | `can_answer_surveys` | 120/m | Pendiente, «no contesta» o «rechazó». |
+| POST | `/api/surveys/questions/save/`, `…/delete/`, `…/move/` | `can_manage_surveys` | 60/m | Alta, edición, baja y orden de preguntas. Con respuestas no se borra (409). |
+| POST | `/api/surveys/options/save/`, `…/delete/`, `…/move/` | `can_manage_surveys` | 60/m | Lo mismo para las opciones. |
+
 ---
 
 ## Rutas de página
 
-Todas sirven la misma plantilla (`templates/app.html`) con la SPA; la vista
-`page(*perms)` de `services/config/pages.py` exige sesión y el permiso de la
-página. Sin sesión redirige a `/auth/login/?next=`; sin permiso, a la primera
-página que la cuenta sí puede abrir (`LANDING_ROUTES`).
+Vite sirve `frontend/index.html` y React Router resuelve estas rutas. La SPA redirige al login cuando falta sesión y consulta la API para obtener datos. La API aplica sus propios permisos a cada petición.
 
 | Ruta | Permiso |
 |---|---|
@@ -221,4 +240,7 @@ página que la cuenta sí puede abrir (`LANDING_ROUTES`).
 | `/catalogos/ventas/` | `can_manage_sales_catalog` |
 | `/comisiones/` | `can_view_commissions` |
 | `/comisiones/condiciones/` | `can_manage_commissions` |
+| `/encuestas/` | Redirige a la primera página permitida del módulo |
+| `/encuestas/instalados/`, `/encuestas/bajas/` | `can_view_surveys` |
+| `/encuestas/configuracion/` | `can_manage_surveys` |
 | `/auditoria/`, `/auditoria/monitoreo/` | `can_view_audit` |

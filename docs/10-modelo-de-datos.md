@@ -58,6 +58,9 @@ Todas viven en el esquema del entorno (`DB_SCHEMA`): la conexión fija
 | `comisiones_indicadores` | `CommissionIndicator` | Por periodo y persona: `cumplimiento_pct` propio (supervisor, coord. de oficina; sustituye al general) y `crecimiento_pct` a mano (coord. de UN) |
 | `comisiones_ventas` | `CommissionSale` | Las ventas de un periodo cerrado con su clasificación (`orden`, `clasificacion` y el resto en `datos`). Incluye las `diferida` (días promocionales sin adelanto), solo informativas |
 | `comisiones_pagos` | `CommissionPayment` | Lo que cobró cada persona en un periodo cerrado, con nombre y rol copiados (el equipo, en `datos`) |
+| `surveys_survey`, `surveys_question`, `surveys_option` | `Survey`, `Question`, `Option` | Las dos encuestas con sus preguntas (tipo, obligatoria, activa, condición) y opciones. Se editan en Encuestas › Preguntas; con respuestas se desactivan, no se borran |
+| `surveys_respondent` | `Respondent` | Un cliente en la encuesta de un mes: copia de su ficha al abrir el mes, estado y quién lo atendió. Único por `(survey, period, order)` |
+| `surveys_answer` | `Answer` | Una fila por opción elegida o una con texto libre (ver [16](16-servicio-encuestas.md)) |
 | `comisiones_cierres_archivados` | `ArchivedClose` | La copia de un cierre, guardada al reabrir el periodo: quién cerró y reabrió, cuándo, el motivo y en `copia` el cierre entero. Única por `(periodo, version)`; solo se añade |
 | `auditoria_registro` | `AuditLog` | Quién hizo qué: cada escritura, los accesos (y los fallidos o bloqueados), algunas lecturas sensibles, **toda petición con token de API** y el desenlace de cada análisis. Usuario, IP, módulo, acción, resultado, canal (`web`/`api`/`worker`), token, duración y `detalle` (sin contraseñas ni tokens). Solo se añade. Índices `ix_auditoria_modulo_fecha`, `ix_auditoria_usuario_fecha` e `ix_auditoria_token_fecha` |
 | `config_api_token` | `ApiToken` | Tokens de API: dueño, quién lo creó, nombre, `prefix` visible y hash SHA-256 (el valor en claro no se guarda). Caducidad, revocación y último uso. No se borran, se revocan |
@@ -183,7 +186,6 @@ Escritas con `metodo_calculo = "lifetime"`.
 |---|---|
 | `crm_cierre_historico` | Una fila por `periodo_reporte` (`YYYY-MM`, único) con los escalares declarados en `_CLOSE_COLUMNS` más `efectividad` y `tiempo_por_etapa` como JSONB |
 | `crm_dimensiones_historico` | `periodo_reporte`, `dimension`, `valor`, `metricas` (JSONB), `efectividad` (JSONB) |
-| `crm_metricas_globales` | Fila única (`id = 1`): `resumen_global`, `tiempo_por_etapa`, `efectividad` |
 | `crm_day_metrics` | `periodo_reporte` (`YYYY-MM`, único) y `dia1`…`dia31` (`jsonb`). Cada día es `{"global": {...}, "dimensiones": [...]}`: el corte acumulado del mes hasta ese día, con la misma forma que el cierre y sus dimensiones. `global` se lee aparte de los 31 días a la vez (`-> 'global'` en SQL) para la barra de días |
 
 Bloques de columnas de `crm_cierre_historico`:
@@ -210,7 +212,6 @@ dimensiones.
 |---|---|
 | `support_cierre_historico` | `periodo_reporte` (`YYYY-MM`, único) y **todo el bloque como un único JSONB `metricas`** |
 | `support_dimensiones_historico` | `periodo_reporte`, `grupo_trabajo`, `dimension`, `valor`, `metricas` (JSONB) |
-| `support_metricas_globales` | Fila única (`id = 1`): `resumen_global`, `por_grupo_trabajo`, `periodos_evaluados` |
 | `support_ticket_flujo` | Una fila por ticket con logs, **rehecha entera** en cada análisis (`flow._persist_flow`): `creado` (su primer log), `completa` (el primer log es la creación), `origen` (`atc`/`soporte`), `escalado_el`, `ultimo_log`, `etapa_actual`/`equipo_actual`/`tipo_actual`, `primer_cierre`, `reaperturas`, `transferencia_sin_escalar`, entrada y salida de la cola de cada equipo y `h_<equipo>_<tipo>`: horas en cola, pausa, gestión y sin clasificar de ATC y de Soporte. Lo leen las cohortes (de aquí sale cuándo escaló cada ticket) y los tickets abiertos |
 | `catalogo_etapas_soporte` | ORM (`SupportStage`): `nombre` (único sin caja), `equipo` (`atc`/`soporte`/`compartida`), `tipo` (`cola`/`pausa`/`gestion`). Las de cierre no van aquí |
 | `support_day_metrics` | `periodo_reporte` (`YYYY-MM`, único) y `dia1`…`dia31` (`jsonb`). Cada día es `{"global": {...}, "global_grupos": {...}, "grupos": {...}, "incidencia_zonas": {...}}`: el corte acumulado del mes hasta ese día. `grupos` e `incidencia_zonas` tienen la forma del bloque del periodo; `global` (la cohorte completa) y `global_grupos` (la misma por equipo) se leen aparte de los 31 días a la vez para las tarjetas del día |

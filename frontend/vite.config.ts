@@ -1,39 +1,48 @@
-// vite.config.ts
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
+import path from 'node:path';
 
-export default defineConfig(({ command }) => ({
+const api: ProxyOptions = {
+  target: process.env.BACKEND_URL ?? 'http://127.0.0.1:5173',
+  configure(proxy) {
+    proxy.on('proxyReq', (outgoing, incoming) => {
+      if (incoming.headers.host) outgoing.setHeader('X-Forwarded-Host', incoming.headers.host);
+    });
+  },
+};
+
+const proxy = { '^/api(?:/|$)': api };
+
+export default defineConfig({
   plugins: [react()],
-  root: '.',
-  // En build los chunks viven en /static/dist/: con '/static/' las precargas darían 404.
-  base: command === 'build' ? '/static/dist/' : '/static/',
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
-  },
-  build: {
-    // Django recolecta frontend/static, así que el bundle va dentro.
-    outDir: './static/dist',
-    emptyOutDir: true,
-    manifest: true,
-    rollupOptions: {
-      input: './src/app/main.tsx',
-      output: {
-        entryFileNames: 'assets/main.js',
-        chunkFileNames: 'assets/[name].js',
-        assetFileNames: 'assets/main.[ext]',
-      },
-    },
-  },
+  resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: {
-    host: '0.0.0.0',
-    port: 5173,
-    // La plantilla (backend/templates/app.html) apunta a localhost:5173 fijo, asi
-    // que si el puerto esta ocupado no sirve de nada arrancar en otro: los
-    // assets darian 404 sin decir por que. Mejor fallar aqui y en voz alta.
+    host: '127.0.0.1',
+    port: 8000,
     strictPort: true,
-    cors: true,
+    proxy,
   },
-}));
+  preview: {
+    host: '0.0.0.0',
+    allowedHosts: [process.env.FRONTEND_HOST ?? 'localhost'],
+    port: 8000,
+    strictPort: true,
+    proxy,
+    headers: {
+      'Content-Security-Policy': [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob:",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join('; '),
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+    },
+  },
+});

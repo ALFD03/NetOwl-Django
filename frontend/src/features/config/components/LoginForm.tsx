@@ -10,13 +10,6 @@ import { TextField } from '@/shared/ui';
 
 import { AuthForm } from './AuthForm';
 
-/** `?next=` solo si es una ruta propia (`/x`), nunca `//host`, `/\host` ni una URL externa. */
-function safeNext(): string | null {
-  const next = new URLSearchParams(window.location.search).get('next');
-  // `/\host` lo trata el navegador como `//host`.
-  return next && /^\/(?![/\\])/.test(next) ? next : null;
-}
-
 export function LoginForm() {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
@@ -29,9 +22,7 @@ export function LoginForm() {
     setSubmitting(true);
     setError('');
     try {
-      const user = await login(username.trim(), password);
-      // Carga completa: la página de inicio y su permiso los resuelve Django.
-      window.location.assign(safeNext() ?? user.landing ?? '/');
+      await login(username.trim(), password);
     } catch (err) {
       setError(getApiErrorMessage(err, 'No se pudo iniciar sesión.'));
       setSubmitting(false);

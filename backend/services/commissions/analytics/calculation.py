@@ -487,23 +487,32 @@ def _indicators(
       de negocio que le tocan— o ninguno, que paga como 100 % y bloquea el cierre.
       **Nada se deduce de las ventas**: un supervisor sin superior (sin unidad) no
       tiene calculo y se escribe a mano.
-    - **Crecimiento** de la unidad de un coordinador de UN (`escalon_crecimiento`):
-      a mano, o el de Unidades de negocio del mes.
-    - **Churn bruto** de su unidad, **% de ingresos** de cada unidad (bono del jefe)
+    - **Crecimiento** de las unidades asignadas (`escalon_crecimiento`):
+      a mano, o consolidado sobre su base inicial total.
+    - **Churn bruto** consolidado de sus unidades, **% de ingresos** de cada unidad (bono del jefe)
       y **% de ventas de la empresa** (bono de la administradora): solo calculados.
 
     Un mes sin analizar no tiene ninguno: todo cae a lo escrito, y lo demas queda
     nulo. Ademas se informa, sin que pague, el cumplimiento personal de una
     coordinadora (sus ventas como `Medio` contra su objetivo de ventas).
     """
+    def pieces(m: TeamMembership) -> dict[str, Any]:
+        return conditions["equipos"].get(m.team.slug, {}).get(m.role, {})
+
+    unit_name = directory.units
+    unit_groups = {
+        (m.person_id, m.team.slug): tuple(unit_name.get(u, str(u)) for u in directory.units_of(m))
+        for m in directory.memberships
+        if {"escalon_crecimiento", "bono_churn"} & pieces(m).keys()
+    }
     try:
-        data = month_indicators(key)
+        data = month_indicators(key, unit_groups=set(unit_groups.values()))
     except Exception:
         logger.exception("No se pudieron calcular los cumplimientos de %s", key)
         data = None
     sites = (data or {}).get("sites", {})
     by_unit = (data or {}).get("unidades", {})
-    unit_name = directory.units
+    grouped_units = (data or {}).get("grupos_unidades", {})
 
     personal = {}
     if any(m.role == "coord_oficina" for m in directory.memberships):
@@ -517,9 +526,6 @@ def _indicators(
 
     ind = Indicators(company_pct=((data or {}).get("empresa") or {}).get("pct_ventas"))
     factors, growths, inflows = [], [], []
-
-    def pieces(m: TeamMembership) -> dict[str, Any]:
-        return conditions["equipos"].get(m.team.slug, {}).get(m.role, {})
 
     for m in directory.memberships:
         cond = pieces(m)
@@ -546,15 +552,15 @@ def _indicators(
                 "personal": personal.get(m.person_id) if m.role == "coord_oficina" else None,
             })
 
-        if "escalon_crecimiento" in cond or "bono_churn" in cond:
-            units = directory.units_of(m)
-            row = by_unit.get(unit_name.get(units[0], ""), {}) if units else {}
+        if k in unit_groups:
+            units = unit_groups[k]
+            row = grouped_units.get(units, {})
             computed = row.get("crecimiento")
             manual = manual_growths.get(m.person_id)
             ind.growths[k] = manual if manual is not None else computed
             ind.churns[k] = row.get("churn_bruto")
             growths.append({
-                **base, "unidades": [unit_name.get(u, str(u)) for u in units],
+                **base, "unidades": list(units),
                 "calculado": computed, "manual": manual, "valor": ind.growths[k],
                 "fuente": "manual" if manual is not None else ("unidades de negocio" if computed is not None else None),
                 "churn_bruto": ind.churns[k],

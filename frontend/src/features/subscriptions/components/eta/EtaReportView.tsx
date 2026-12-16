@@ -4,14 +4,13 @@ import {
   Activity, Building2, Database, Gauge, LayoutGrid, MapPin, Tv, Users, Wifi, Zap,
 } from 'lucide-react';
 
-import { EmptyState, LoadingState, MetricCard, SectionHeading, StatGroup } from '@/shared/ui';
+import { EmptyState, MetricCard, SectionHeading, StatGroup } from '@/shared/ui';
 import { formatInteger, formatPeriodLabel } from '@/shared/utils/formatters';
 import { EtaSpeedTable } from './EtaSpeedTable';
 import type { EtaMetrics, SubscriptionEtaReportResponse } from '../../types';
 
 interface EtaReportViewProps {
   data: SubscriptionEtaReportResponse;
-  loading: boolean;
   period: string;
   /** Rendered as the call to action on the unmapped-elements state. */
   configLink: React.ReactNode;
@@ -34,11 +33,7 @@ function internetBreakdowns(metrics: EtaMetrics | undefined) {
   };
 }
 
-export function EtaReportView({ data, loading, period, configLink }: EtaReportViewProps) {
-  if (loading) {
-    return <LoadingState message="Calculando matrices regulatorias..." />;
-  }
-
+export function EtaReportView({ data, period, configLink }: EtaReportViewProps) {
   if (data.status === 'unmapped_elements') {
     const pending = (data.unmapped_plans?.length ?? 0) + (data.unmapped_subs?.length ?? 0);
     return (

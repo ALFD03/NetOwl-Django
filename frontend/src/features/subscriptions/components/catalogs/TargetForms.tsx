@@ -31,6 +31,29 @@ export interface TargetEntity {
 // reportes; se reexportan aquí para quien ya los importaba de este módulo.
 export { TARGET_LEVEL_UI };
 
+export function TargetSinceField({ value, onChange }: {
+  value: string;
+  onChange: (since: string) => void;
+}) {
+  return (
+    <Field
+      label="Vigente desde"
+      hint="Vacío: desde siempre. Los meses anteriores conservan el objetivo que tenían."
+      action={value ? (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-white"
+        >
+          <X className="h-3 w-3" /> Quitar fecha
+        </button>
+      ) : undefined}
+    >
+      <MonthPicker value={value} onChange={onChange} placeholder="Desde siempre" />
+    </Field>
+  );
+}
+
 /** Crecimiento y churn: vacío significa "se hereda" (salvo en el general de base). */
 function TargetValues({
   growth,
@@ -116,7 +139,6 @@ export function TargetForm({
   const isNew = !value.id;
   const isGeneral = value.level === 'general';
   const ui = TARGET_LEVEL_UI[value.level];
-  const sinceAlways = !value.since;
   const branches = [...new Set(nodes.map((n) => n.sucursal))].sort();
 
   /** El selector de a quién va el objetivo, según el nivel. */
@@ -217,27 +239,7 @@ export function TargetForm({
             </p>
           </div>
         ) : (
-          <Field
-            label="Vigente desde"
-            hint="Vacío: desde siempre. Los meses anteriores conservan el objetivo que tenían."
-            action={
-              sinceAlways ? undefined : (
-                <button
-                  type="button"
-                  onClick={() => onChange({ since: '' })}
-                  className="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-white"
-                >
-                  <X className="h-3 w-3" /> Quitar fecha
-                </button>
-              )
-            }
-          >
-            <MonthPicker
-              value={value.since}
-              onChange={(since) => onChange({ since })}
-              placeholder="Desde siempre"
-            />
-          </Field>
+          <TargetSinceField value={value.since} onChange={(since) => onChange({ since })} />
         )}
       </FormColumns>
 
@@ -376,6 +378,10 @@ function TrafficLightBlock({
   onGreen: (value: number) => void;
   onYellow: (value: number) => void;
 }) {
+  const greenField = { label: greenLabel, value: green, onChange: onGreen };
+  const yellowField = { label: yellowLabel, value: yellow, onChange: onYellow };
+  const thresholds = metric === 'churn' ? [greenField, yellowField] : [yellowField, greenField];
+
   return (
     <div className="space-y-4 rounded-2xl border border-slate-800 bg-surface-tertiary/30 p-4">
       <div>
@@ -383,20 +389,8 @@ function TrafficLightBlock({
         <p className="text-[10px] text-slate-400">{explanation}</p>
       </div>
       <TrafficLightScale metric={metric} green={green} yellow={yellow} />
-      {/* Los campos en el mismo orden que los colores de la barra: en churn el
-          verde va a la izquierda; en crecimiento y cumplimiento, a la derecha. */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {metric === 'churn' ? (
-          <>
-            <Threshold label={greenLabel} value={green} min={min} onChange={onGreen} />
-            <Threshold label={yellowLabel} value={yellow} min={min} onChange={onYellow} />
-          </>
-        ) : (
-          <>
-            <Threshold label={yellowLabel} value={yellow} min={min} onChange={onYellow} />
-            <Threshold label={greenLabel} value={green} min={min} onChange={onGreen} />
-          </>
-        )}
+        {thresholds.map((threshold) => <Threshold key={threshold.label} min={min} {...threshold} />)}
       </div>
     </div>
   );
@@ -428,8 +422,8 @@ export function TrafficLightForm({
         yellow={value.growth_yellow}
         greenLabel="Verde desde (%)"
         yellowLabel="Amarillo desde (%)"
-        onGreen={(crec_verde) => onChange({ growth_green: crec_verde })}
-        onYellow={(crec_amarillo) => onChange({ growth_yellow: crec_amarillo })}
+        onGreen={(growth_green) => onChange({ growth_green })}
+        onYellow={(growth_yellow) => onChange({ growth_yellow })}
       />
 
       <TrafficLightBlock
@@ -441,8 +435,8 @@ export function TrafficLightForm({
         greenLabel="Verde hasta (%)"
         yellowLabel="Amarillo hasta (%)"
         min={0}
-        onGreen={(churn_verde) => onChange({ churn_green: churn_verde })}
-        onYellow={(churn_amarillo) => onChange({ churn_yellow: churn_amarillo })}
+        onGreen={(churn_green) => onChange({ churn_green })}
+        onYellow={(churn_yellow) => onChange({ churn_yellow })}
       />
 
       <TrafficLightBlock
@@ -454,8 +448,8 @@ export function TrafficLightForm({
         greenLabel="Verde desde (% de la meta)"
         yellowLabel="Amarillo desde (% de la meta)"
         min={0}
-        onGreen={(cumpl_verde) => onChange({ compliance_green: cumpl_verde })}
-        onYellow={(cumpl_amarillo) => onChange({ compliance_yellow: cumpl_amarillo })}
+        onGreen={(compliance_green) => onChange({ compliance_green })}
+        onYellow={(compliance_yellow) => onChange({ compliance_yellow })}
       />
 
       <FormFooter saving={saving} onClose={onClose} submitLabel="Guardar semáforo" />

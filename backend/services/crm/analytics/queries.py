@@ -14,8 +14,6 @@ from core.config import DB_SCHEMA, TableNames
 from core.database import DBConnector
 from core.utils import parse_jsonb
 
-from .metrics import average_closes
-
 logger = logging.getLogger(__name__)
 
 
@@ -66,72 +64,20 @@ def get_crm_close_history(periods: list[str] | None = None) -> list[dict[str, An
         return []
 
 
-def get_crm_metric_totals(
-    period: str | None = None, only: str | None = None,
-) -> dict[str, Any]:
-    """El dashboard: promedio global, tiempos, efectividad y la serie historica.
+def get_crm_metric_totals(periods: list[str]) -> dict[str, Any]:
+    """El dashboard de los periodos dados: su serie y la efectividad del más reciente.
 
-    La serie se sirve sin los dos JSONB por periodo, que ahi nadie lee y solo
-    abultarian el payload.
-
-    Con `solo`, el mismo bloque construido con ese periodo y nada mas: es el
-    dashboard de quien no ve todos los periodos (`services/config/periods.py`).
+    La serie se sirve sin los dos JSONB por periodo, que ahí nadie lee y solo
+    abultarían el payload.
     """
-    if only:
-        return _period_metric_totals(only)
-    db = DBConnector()
-    try:
-        df_mg = db.query(f"SELECT resumen_global, tiempo_por_etapa, efectividad FROM {DB_SCHEMA}.{TableNames.CRM_GLOBAL_METRICS} WHERE id = 1")
-        
-        global_summary = {}
-        time_by_stage = []
-        effectiveness = []
-        if not df_mg.empty:
-            global_summary = parse_jsonb(df_mg.iloc[0]["resumen_global"]) or {}
-            time_by_stage = parse_jsonb(df_mg.iloc[0]["tiempo_por_etapa"]) or []
-            effectiveness = parse_jsonb(df_mg.iloc[0]["efectividad"]) or []
-
-        df_hist = db.query(f"""
-            SELECT * FROM {DB_SCHEMA}.{TableNames.CRM_CLOSE_HISTORY}
-            ORDER BY periodo_reporte ASC
-        """)
-        # La efectividad y el tiempo por etapa de cada periodo se sirven desde la
-        # vista de analytics; aquí sólo abultarían el payload con dos JSON por
-        # periodo que nadie lee.
-        if not df_hist.empty:
-            historical = df_hist.drop(
-                columns=["efectividad", "tiempo_por_etapa"], errors="ignore"
-            ).to_dict(orient="records")
-        else:
-            historical = []
-
-        return {
-            "resumen_global": global_summary,
-            "tiempo_por_etapa": time_by_stage,
-            "efectividad": effectiveness,
-            "historico_tendencias": historical
-        }
-    except Exception:
-        logger.exception("Error al consultar métricas globales de CRM")
-        return {"resumen_global": {}, "tiempo_por_etapa": [], "efectividad": [], "historico_tendencias": []}
-
-
-def _period_metric_totals(period: str) -> dict[str, Any]:
-    """`get_crm_metric_totals` sobre un solo cierre, con la misma forma.
-
-    El promedio de un periodo es el propio periodo, pero pasa por
-    `average_closes` para que las claves sean exactamente las del global.
-    """
-    closes = get_crm_close_history([period])
+    closes = get_crm_close_history(periods) if periods else []
     if not closes:
-        return {"resumen_global": {}, "tiempo_por_etapa": [], "efectividad": [], "historico_tendencias": []}
-    close = closes[0]
+        return {"efectividad": [], "historico_tendencias": []}
     return {
-        "resumen_global": average_closes(closes),
-        "tiempo_por_etapa": close["tiempo_por_etapa"],
-        "efectividad": close["efectividad"],
+        "efectividad": closes[0]["efectividad"],
         "historico_tendencias": [
             {k: v for k, v in close.items() if k not in ("efectividad", "tiempo_por_etapa")}
+            for close in reversed(closes)
         ],
     }
 

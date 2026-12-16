@@ -31,6 +31,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('catalogos', '0008_otros_nombres_de_persona'),
+        ('comisiones', '0012_comisiones_por_equipo'),
         ('contenttypes', '0002_remove_content_type_name'),
         ('subscriptions', '0011_equipos_en_sites_y_unidades'),
     ]

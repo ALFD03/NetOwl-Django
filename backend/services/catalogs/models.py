@@ -210,8 +210,7 @@ class TeamMembership(models.Model):
       fuera del reporte sin avisar.
     - `manager`: a quien responde un supervisor (el coordinador de UN o el gerente de UN
       de su equipo, segun `teams.SUPERVISOR_MANAGER`).
-    - `units`: las unidades de negocio que lleva. Una para el coordinador de UN; varias
-      para el jefe, el gerente de UN y el gerente de operaciones.
+    - `units`: las unidades de negocio que lleva un coordinador, jefe o gerente.
     """
 
     person = models.ForeignKey(SalesPerson, on_delete=models.CASCADE, related_name="memberships", db_column="persona_id")

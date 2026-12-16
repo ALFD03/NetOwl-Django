@@ -1,3 +1,4 @@
+import { Button, ModalFooter } from '@/shared/ui';
 import type { FormEvent, ReactNode } from 'react';
 import { CheckCircle2, Save } from 'lucide-react';
 
@@ -230,24 +231,11 @@ export function FormFooter({
   savingLabel = 'Guardando...',
 }: FormFooterProps) {
   return (
-    <div className="flex justify-end gap-3 border-t border-slate-800 pt-4">
-      <button
-        type="button"
-        onClick={onClose}
-        className="rounded-xl bg-slate-800 px-6 py-2.5 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:bg-slate-700"
-      >
-        Cancelar
-      </button>
-
-      <button
-        type="submit"
-        disabled={saving}
-        className="flex items-center gap-2 rounded-xl bg-brand px-8 py-2.5 text-[10px] font-black uppercase tracking-widest text-white shadow-xl shadow-brand/20 hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Save className="h-4 w-4" />
+    <ModalFooter onCancel={onClose}>
+      <Button type="submit" size="sm" icon={<Save className="h-4 w-4" />} isLoading={saving}>
         {saving ? savingLabel : submitLabel}
-      </button>
-    </div>
+      </Button>
+    </ModalFooter>
   );
 }
 

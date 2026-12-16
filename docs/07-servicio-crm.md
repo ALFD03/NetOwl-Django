@@ -120,7 +120,6 @@ una oportunidad ganada.
    base ya preparada. Solo cuando se pidió un mes concreto: en una corrida global
    los cierres se recalculan todos, pero recorrer 31 días por cada mes del
    histórico no es lo que nadie espera de ese botón.
-9. Al final, el promedio acumulado global en `crm_metricas_globales`.
 
 `_CLOSE_COLUMNS` declara **una sola vez** las columnas escalares del cierre;
 el SQL (columnas, marcadores y valores) se construye a partir de ella. Se usa
@@ -318,7 +317,7 @@ ejecución se corta, lo ya hecho queda guardado.
 |---|---|
 | `get_crm_periods()` | Los periodos con cierre calculado |
 | `get_crm_close_history(periodos)` | Las filas del cierre, con `efectividad` y `tiempo_por_etapa` ya parseados a lista |
-| `get_crm_metric_totals(periodo)` | Promedio global + tiempos + efectividad + la serie histórica (sin los dos JSON por periodo, que nadie lee ahí) |
+| `get_crm_metric_totals(periodos)` | El dashboard del año: la serie de esos periodos (sin los dos JSON por periodo, que nadie lee ahí) y la efectividad del más reciente. El promedio lo saca el cliente de la serie |
 | `get_crm_dimensions(periodos, dimension)` | Las filas dimensionales con su JSONB parseado |
 | `get_crm_day_series(mes)` | La serie ligera: el bloque global de cada día, sin desgloses. Es lo que dice qué días hay calculados |
 | `get_crm_day_payload(mes, dia)` | El corte completo de un día: `{global, dimensiones}` |

@@ -9,10 +9,12 @@
  */
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Filter, ScrollText, Search, ShieldCheck } from 'lucide-react';
 
 import { AppLayout } from '@/shared/layout/AppLayout';
 import { auditApi } from '@/shared/lib/api/audit';
+import { getApiErrorMessage } from '@/shared/lib/api/client';
 import { cn } from '@/shared/lib/cn';
 import {
   Button, ConsoleOutput, DataTable, DatePicker, FILTER_TRIGGER_CLASS, FilterField, LoadingState, Modal,
@@ -60,9 +62,13 @@ const COLUMNS: Column<AuditEntry>[] = [
 export function LogView({ logs, total, limit, filters, options }: AuditLogPageProps) {
   const visit = useVisit();
   const [draft, setDraft] = useState<AuditFilters>(filters);
-  const [opened, setOpen] = useState<AuditEntryDetail | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [opened, setOpen] = useState<AuditEntry | null>(null);
+  const logId = opened?.id;
+  const detail = useQuery({
+    queryKey: ['audit', 'detail', logId],
+    queryFn: ({ signal }) => auditApi.detail<AuditEntryDetail>(logId!, signal),
+    enabled: logId !== undefined,
+  });
 
   const apply = (next: AuditFilters) => {
     setDraft(next);
@@ -70,19 +76,6 @@ export function LogView({ logs, total, limit, filters, options }: AuditLogPagePr
   };
   const change = (field: keyof AuditFilters, value: string) =>
     apply({ ...draft, [field]: value === ALL ? '' : value });
-
-  const openEntry = async (row: AuditEntry) => {
-    setError(null);
-    setLoading(true);
-    setOpen({ ...row, method: '', path: '', detail: null });
-    try {
-      setOpen(await auditApi.detail<AuditEntryDetail>(row.id));
-    } catch {
-      setError('No se pudo cargar el detalle del registro.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const truncated = total > logs.length;
 
@@ -167,7 +160,8 @@ export function LogView({ logs, total, limit, filters, options }: AuditLogPagePr
               searchable
               searchPlaceholder="Filtrar lo cargado..."
               emptyMessage="Nada registrado con estos filtros."
-              onRowClick={(row) => void openEntry(row)}
+              rowKey={(row) => row.id}
+              onRowClick={setOpen}
             />
           </div>
         </NeonContainer>
@@ -195,13 +189,17 @@ export function LogView({ logs, total, limit, filters, options }: AuditLogPagePr
               <StatTile label="Sobre" value={opened.target || '—'} variant="boxed" size="sm" />
             </div>
             {opened.description && <StatTile label="Descripción" value={opened.description} variant="boxed" size="sm" />}
-            {error && <StatusMessage status={{ type: 'error', text: error }} icon={<AlertTriangle />} />}
-            {loading ? (
-              <LoadingState message="Cargando detalle..." />
-            ) : (
+            {detail.isPending && <LoadingState message="Cargando detalle..." />}
+            {detail.isError && (
+              <StatusMessage
+                status={{ type: 'error', text: getApiErrorMessage(detail.error, 'No se pudo cargar el detalle del registro.') }}
+                icon={<AlertTriangle />}
+              />
+            )}
+            {detail.data && (
               <ConsoleOutput
-                title={opened.path ? `${opened.method} ${opened.path}` : 'Detalle'}
-                output={opened.detail ? JSON.stringify(opened.detail, null, 2) : ''}
+                title={`${detail.data.method} ${detail.data.path}`}
+                output={detail.data.detail ? JSON.stringify(detail.data.detail, null, 2) : ''}
                 emptyText="Sin detalle adicional."
                 maxHeight="max-h-80"
               />

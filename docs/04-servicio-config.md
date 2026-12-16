@@ -7,7 +7,7 @@ demás dependen de ella (`@endpoint`, vistas de página, matriz de permisos, sub
 |---|---|
 | `models.py` | Matriz de permisos, `Profile`, `PermissionGroup`, `ApiToken`, `SchemaSession` |
 | `auth.py` | Login con límite de fallos, matriz efectiva, `has_permission`, `can_act_on` |
-| `pages.py` | `page()`, `module_root()`, `root`, `login_page`, `LANDING_ROUTES` |
+| `landing.py` | Calcula la página de inicio a partir de los permisos efectivos |
 | `periods.py` | Periodos visibles sin `can_view_all_periods` |
 | `units.py` | Unidades de negocio visibles sin `can_view_all_business_units` |
 | `api/` | `@endpoint`, tokens y `/api/auth/` (sesión, tokens, usuarios y grupos) |
@@ -43,6 +43,7 @@ PERMISSION_FIELDS = VIEW_PERMISSION_FIELDS + ACTION_PERMISSION_FIELDS
 | `can_view_support_analytics` / `can_view_support_results` | Páginas de soporte |
 | `can_view_imports_subs` / `_crm` / `_support` / `can_view_import_history` | Una por pestaña de importaciones |
 | `can_view_commissions` | El informe de comisiones |
+| `can_view_surveys` | Las encuestas de instalados y de bajas, y sus resultados |
 | `can_view_all_periods` | Todos los periodos evaluados de Suscripciones, CRM y Soporte. Sin él, solo el **último periodo calculado** de cada módulo (ver abajo). `config/0013` lo concedió a todas las cuentas existentes; una cuenta nueva nace sin él |
 | `can_view_all_business_units` | Todas las unidades de negocio. Sin él, la página Unidades de negocio enseña solo las de `business_units` y el bloque RF si `rf_unit` (ver abajo). `config/0014` lo concedió a todas las cuentas existentes |
 | `can_view_users` | La pantalla de usuarios y grupos (solo verla) |
@@ -59,9 +60,8 @@ se aplica en el servidor, no solo en el selector:
   `?period=` antiguo se sustituye por el permitido (`visible_period`).
 - Los endpoints JSON de un periodo concreto (detalle de resultados, dimensiones, drill-down, cortes diarios,
   tickets, detalle de lifetime) responden 403 si se pide otro (`period_denied`, `month_denied`).
-- Los dashboards de CRM y Soporte, que promedian todos los periodos, se construyen con el último y nada más,
-  con las mismas funciones de promedio que el análisis (`crm.analytics.metrics.average_closes`,
-  `support.analytics.metrics.average_blocks`), para que la forma del bloque no cambie.
+- Los dashboards van por año (`visible_year`): la lista de años sale de los periodos visibles, así que
+  sin el permiso hay un solo año con un solo mes, el último calculado.
 - El reporte ETA y Comisiones no se restringen: son de quien administra, no de lectura.
 
 ### Unidades de negocio por cuenta (`services/config/units.py`)
@@ -106,6 +106,9 @@ permiso; la lista se elige siempre por persona y el grupo ni la lleva ni la sinc
 | `can_manage_commissions` | Comisiones: crear y cerrar periodos, revisar ventas, escribir cumplimientos; supervisores por UN y condiciones de pago |
 | `can_reopen_commissions` | Reabrir un periodo de comisiones cerrado (archiva el cierre) |
 | `can_delete_commissions` | Borrar un informe de comisiones en borrador, con lo decidido en él (no se deshace; `config/0019`, cerrado para todos) |
+| `can_answer_surveys` | Encuestas: abrir la lista del mes y registrar lo que contesta cada cliente |
+| `can_manage_surveys` | Encuestas: editar preguntas y opciones |
+| `can_delete_surveys` | Borrar un mes de una encuesta con sus respuestas (no se deshace; `config/0022`, cerrado para todos) |
 
 ### Administración de cuentas: un permiso por acción y un techo
 
@@ -157,27 +160,9 @@ lectura abierta y las acciones cerradas.
 
 ---
 
-## Vistas de página (`pages.py`)
+## Navegación por permisos
 
-Todas las páginas sirven la misma plantilla con la SPA; la vista solo decide si
-se abre.
-
-| Función | Qué hace |
-|---|---|
-| `page(*perms, require_all=True)` | Vista de una página: sesión y permisos (todos, o basta uno con `require_all=False`). Para páginas detrás de dos puertas —el permiso del módulo *y* el de la página— apagar el módulo sigue cerrando la URL directa |
-| `module_root(PAGES)` | La raíz de un módulo: redirige a su primera página permitida |
-| `root` | `/`: al login sin sesión; con ella, a la primera página permitida |
-| `login_page` | `/auth/login/`; con sesión, a la página de inicio |
-
-### Qué recibe un usuario al que se le niega el acceso
-
-`deny()` redirige a `resolve_landing_url()`, que recorre `LANDING_ROUTES` y
-devuelve **la primera página que el usuario sí pueda abrir**, nunca la misma URL
-que se acaba de denegar. **Sin ninguna página disponible** responde 403 con un
-texto que dice que la cuenta no tiene ningún módulo asignado: cortar ahí evita un
-bucle de redirecciones. En `/api/` la negación es siempre un 403 JSON (`@endpoint`).
-
----
+`GET /api/auth/me/` devuelve la matriz efectiva y la primera página permitida según `landing.py`. React Router decide qué página abrir, envía al login cuando falta sesión y muestra el acceso denegado cuando la cuenta carece de páginas disponibles. La API verifica los permisos de cada petición con `@endpoint` y responde 403 cuando faltan.
 
 ## API de usuarios y grupos (`api/users.py`)
 

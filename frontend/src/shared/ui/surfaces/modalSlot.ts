@@ -24,7 +24,9 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+export const getTopModalSlot = () => slots.at(-1) ?? null;
+
 /** El hueco de avisos del modal de arriba, o `null` si no hay ninguno abierto. */
 export function useTopModalSlot(): HTMLElement | null {
-  return useSyncExternalStore(subscribe, () => slots[slots.length - 1] ?? null);
+  return useSyncExternalStore(subscribe, getTopModalSlot);
 }

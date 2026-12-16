@@ -1,8 +1,7 @@
 /**
  * Aviso flotante de lo que el worker está calculando y lo que espera turno.
  *
- * Vive en `shared/layout` y no en `features/imports` porque lo monta `AppLayout`,
- * y `shared` no puede importar de un feature. No pinta nada si la cola está vacía.
+ * El router lo conserva al cambiar de página.
  */
 
 import { useState } from 'react';

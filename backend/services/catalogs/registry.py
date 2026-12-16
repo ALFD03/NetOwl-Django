@@ -605,6 +605,7 @@ def _apply_membership(row: TeamMembership, data: dict, request) -> None:
                 row.team, row.role = team, role
     spec = ROLES[row.role]
     previous_spec = ROLES[previous_role] if previous_role else None
+    _dump_person(person, data, spec)
     person.save()
     _save_alias(person)
     row.person = person
@@ -644,11 +645,11 @@ def _apply_membership(row: TeamMembership, data: dict, request) -> None:
             # Mismo tipo de unidades en otro equipo: se llevan, pero se comprueba que nadie las tenga ya alli.
             ids = [u.id for u in row.units.all()]
         if ids is not None:
-            if spec["units"] == "una" and len(ids) != 1:
-                raise InvalidData("Un coordinador de unidad de negocio lleva exactamente una unidad.")
-            if spec["units"] == "varias" and not ids:
+            if not ids:
                 raise InvalidData("Elige al menos una unidad de negocio.")
-            if spec["units"] == "una":
+            if row.role == "coord_un":
+                # Serializa las asignaciones de coordinadores del mismo equipo.
+                SalesTeam.objects.select_for_update().get(pk=row.team_id)
                 busy = (
                     TeamMembership.objects.filter(team=row.team, role=row.role, units__in=ids)
                     .exclude(pk=row.pk)

@@ -15,6 +15,9 @@ from services.config.api import ApiError, endpoint
 from services.config.auth import has_permission
 from services.config.uploads import uploaded_csv
 from services.crm.analytics import loader as crm_loader
+from services.project.analytics import loader as project_loader
+from services.project.analytics.config import EXPORT as PROJECT_EXPORT
+from services.project.models import ProjectKind
 from services.subscriptions.analytics import free_plans, invoices
 from services.subscriptions.analytics import imports as subs_imports
 from services.subscriptions.analytics.imports import EmptyCatalog, UncatalogedProducts
@@ -34,17 +37,20 @@ INTERNAL_ERROR = "Error interno del servidor. Consulte el registro de la aplicac
 SUBS_ANALYSES = ("subs_analysis", "subs_lifetime")
 CRM_ANALYSES = ("crm_analysis",)
 SUPPORT_ANALYSES = ("support_analysis",)
+PROJECT_ANALYSES = ("project_analysis",)
 
 ANALYSIS_LABELS = {
     "subs_analysis": "churn",
     "subs_lifetime": "ciclo de vida",
     "crm_analysis": "CRM",
     "support_analysis": "soporte",
+    "project_analysis": "proyectos",
 }
 
 SUBS_IMPORT = ["can_import_subs", "can_import_data"]
 CRM_IMPORT = ["can_import_crm", "can_import_data"]
 SUPPORT_IMPORT = ["can_import_support", "can_import_data"]
+PROJECT_IMPORT = ["can_import_project", "can_import_data"]
 
 
 class ImportRejected(Exception):
@@ -127,6 +133,38 @@ def support(request):
         "odoo_log_fields": support_logs.odoo_fields(),
         "loaded_logs": support_logs.loaded_logs_summary(),
     }
+
+
+@endpoint(perms=["can_view_imports", "can_view_imports_project"], require_all=True)
+def project(request):
+    """Las columnas de Odoo de ambos exports de Proyectos."""
+    return {"odoo_fields": PROJECT_EXPORT.fields()}
+
+
+@endpoint(methods=["POST"], perms=PROJECT_IMPORT, rate="5/m")
+def import_project(request, activity: str):
+    """Carga el export de una sola actividad."""
+    try:
+        kind = ProjectKind(activity)
+    except ValueError as exc:
+        raise ApiError("Tipo de proyecto inválido.", 404) from exc
+
+    def load(path):
+        count = project_loader.import_tasks(path, kind)
+        message = f"{kind.label}: {count} tareas procesadas."
+        return count, message, message, {}
+
+    return _import(
+        request, log_module="project", analyses=PROJECT_ANALYSES, run=load,
+        upload_error="Error al recibir el archivo de proyectos.",
+        failure="Fallo al importar tareas de proyectos.",
+    )
+
+
+@endpoint(methods=["POST"], perms=["can_run_project_analysis", "can_run_calculations"], rate="2/m")
+def run_project(request):
+    """Encola el informe mensual de ambas actividades."""
+    return launch_analysis(request, "project_analysis")
 
 
 @endpoint(perms=["can_view_imports", "can_view_import_history"], require_all=True)

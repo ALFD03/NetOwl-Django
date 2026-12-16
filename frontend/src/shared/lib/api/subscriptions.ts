@@ -6,12 +6,6 @@ import type {
   ChurnDetailResponse, LifetimeDetailResponse, SubscriptionResultsResponse,
 } from '@/shared/types/subscriptions';
 
-export interface EtaReportResponse {
-  status?: string;
-  period?: string;
-  [key: string]: unknown;
-}
-
 export interface EtaLockRequest { period: string; lock: boolean; }
 
 export interface EtaRateRequest { period: string; rate: number; }
@@ -67,9 +61,6 @@ export const subscriptionsApi = {
       // Axios serializa un array como `node[]=x`; Django lee `node=x&node=y`.
       paramsSerializer: { indexes: null },
     })).data,
-
-  getEtaReport: async (period: string, force = false) =>
-    (await apiClient.get<EtaReportResponse>('/api/subscriptions/eta-report/data/', { params: { period, force } })).data,
 
   lockEtaReport: async (request: EtaLockRequest) =>
     (await apiClient.post('/api/subscriptions/eta-report/lock/', request)).data,

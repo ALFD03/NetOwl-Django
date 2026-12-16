@@ -15,6 +15,7 @@ export interface ToggleGroupProps {
   activeKey: string;
   onChange: (key: string) => void;
   className?: string;
+  label?: string;
 }
 
 function renderIcon(icon?: ReactNode | LucideIcon) {
@@ -31,9 +32,9 @@ function renderIcon(icon?: ReactNode | LucideIcon) {
  * Por debajo de `lg` es una tira con scroll horizontal: los nueve catálogos
  * envueltos ocupaban media pantalla de un teléfono antes de llegar a los datos. Desde `lg` envuelve en filas.
  */
-export function ToggleGroup({ options, activeKey, onChange, className }: ToggleGroupProps) {
-  return (
-    <div className={cn('flex max-w-full gap-2 overflow-x-auto py-1 lg:flex-wrap lg:overflow-visible', className)}>
+export function ToggleGroup({ options, activeKey, onChange, className, label }: ToggleGroupProps) {
+  const buttons = (
+    <div role={label ? "group" : undefined} aria-label={label} className={cn('flex max-w-full gap-2 overflow-x-auto py-1 lg:flex-wrap lg:overflow-visible', className)}>
       {options.map((option) => {
         const isActive = activeKey === option.key;
 
@@ -55,6 +56,15 @@ export function ToggleGroup({ options, activeKey, onChange, className }: ToggleG
           </button>
         );
       })}
+    </div>
+  );
+  if (!label) return buttons;
+  return (
+    <div className="flex w-full min-w-0 items-center gap-1 rounded-2xl border border-slate-700/50 bg-surface-secondary p-1.5 sm:w-auto sm:max-w-full">
+      <span className="shrink-0 border-r border-slate-800 px-3 text-[10px] font-black uppercase text-slate-500">
+        {label}
+      </span>
+      {buttons}
     </div>
   );
 }

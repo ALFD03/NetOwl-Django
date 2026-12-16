@@ -10,8 +10,10 @@ MODULES = {
     "subscriptions": "Suscripciones",
     "crm": "CRM",
     "support": "Soporte técnico",
+    "project": "Proyectos",
     "catalogs": "Catálogos",
     "commissions": "Comisiones",
+    "surveys": "Encuestas",
     "audit": "Auditoría",
     "analisis": "Análisis (worker)",
     "api": "API",
@@ -51,6 +53,10 @@ ACTIONS = {
     "run_subscriptions": "Análisis de suscripciones",
     "run_crm": "Análisis de CRM",
     "run_support": "Análisis de soporte",
+    "import_project": "Carga de tareas de proyectos",
+    "run_project": "Análisis de proyectos",
+    "save_project_stage": "Guardar etapa de proyectos",
+    "save_project_tag": "Guardar etiqueta de proyectos",
     "job_cancel": "Detener análisis",
     # subscriptions
     "lifetime_run": "Cálculo de lifetime",
@@ -83,6 +89,17 @@ ACTIONS = {
     "manual_remove": "Quitar venta a mano",
     "indicator_save": "Indicador de cumplimiento",
     "conditions_save": "Condiciones de pago",
+    # surveys
+    "respondents": "Consultar encuestados",
+    "period_open": "Abrir encuesta del mes",
+    "answers_save": "Guardar respuestas de encuesta",
+    "status_save": "Cambiar estado de encuestado",
+    "question_save": "Guardar pregunta de encuesta",
+    "question_delete": "Eliminar pregunta de encuesta",
+    "question_move": "Mover pregunta de encuesta",
+    "option_save": "Guardar opción de encuesta",
+    "option_delete": "Eliminar opción de encuesta",
+    "option_move": "Mover opción de encuesta",
 }
 
 

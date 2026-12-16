@@ -1,199 +1,51 @@
 # NetOwl
 
-Panel interno de analitica para un Netcom Plus VE: churn, CRM, soporte y suscripciones.
+Panel interno de Netcom Plus VE para analizar suscripciones, churn, CRM, soporte, proyectos y comisiones a partir de exportaciones de Odoo. También gestiona encuestas y el reporte ETA.
 
-Calcula tasa de cancelacion, reactivaciones, ARPU, cuanto duraron activas
-las bajas de cada mes, efectividad y tiempos del CRM, cohortes de tickets de soporte y
-el reporte mensual para la reguladora, sobre exports de Odoo cargados como CSV.
-
-## Stack
-
-| Capa | Tecnologia |
-|------|-----------|
-| Analitica | Python 3.11 — pandas, numpy, psycopg2 |
-| Web | Django 5.2: API JSON en `/api/` (sesion o token) |
-| Interfaz | SPA de React 18 + TypeScript + Vite + Tailwind + Chart.js (React Router, TanStack Query) |
-| Base de datos | PostgreSQL 15+ (SSL, un esquema por entorno) |
-| Cola de tareas | Celery sobre Redis (los analisis largos, fuera de la peticion) |
-| Secretos | HashiCorp Vault (KV v2, AppRole) |
-| Produccion | Gunicorn + Whitenoise en una imagen Docker multi-etapa, usuario no-root |
-
-La misma imagen sirve para dos contenedores: el que atiende HTTP y el worker que ejecuta
-los analisis. Solo cambia el comando de arranque.
-
-Django sirve la SPA en las rutas de pagina (`/modulo/pagina/`) y los datos en
-`/api/<modulo>/<servicio>/`. Esa misma API la usan otras aplicaciones con un token
-(`Authorization: Bearer`), que actua con los permisos de su cuenta y queda en
-auditoria.
-
-## Estructura
-
-```
-backend/      Django (API, analitica y Celery)
-  core/         Lo transversal, sin dominio: Vault, DBConnector, Periodo,
-                TableNames, utilidades de datos y lectura del catalogo.
-  services/     Un paquete por dominio de negocio, con su analitica y su capa HTTP.
-  netowl_web/   settings, urls, wsgi, celery, middleware
-  templates/    La unica plantilla Django (app.html)
-  data/         Planes.json y Zonas.json: semilla de los catalogos
-                (`manage.py load_catalogs`).
-
-frontend/     React + TypeScript + Vite
-  src/          pages/ -> features/ -> shared/
-  static/       Imagenes y el bundle compilado (dist/, no versionado)
-
-scripts/      dev.sh
-docs/         Documentacion tecnica
-```
-
-Las rutas de Python de esta documentacion (`core/...`, `services/...`) son
-relativas a `backend/`.
-
-La dependencia va en un solo sentido: `views.py` importa de `analytics/`, nunca
-al reves, y `core/` no importa de ningun servicio. Dentro de cada dominio los
-modulos se llaman igual (`loader`, `dimensions`, `analyzer`, `queries`), asi que
-moverse entre servicios no obliga a reaprender nombres.
-
-Para el detalle de la parte React, lee **`frontend/src/README.md`**: es la
-documentacion viva de esa capa.
-
-## Documentacion
-
-En **`docs/`** esta la documentacion tecnica completa, un capitulo por apartado
-del codigo: arquitectura, configuracion, `core/`, cada servicio, frontend,
-modelo de datos, referencia de endpoints, operacion y glosario. El indice es
-[`docs/README.md`](docs/README.md).
-
-## Configuracion
-
-**La aplicacion no arranca sin Vault.** `netowl_web/settings.py` lee la
-configuracion al importarse, asi que esto afecta a `runserver`, a cualquier
-comando de gestion y al contenedor.
-
-`.env` solo lleva lo necesario para *llegar* a Vault:
-
-```
-VAULT_URL  VAULT_ROLE_ID  VAULT_SECRET_ID  VAULT_MOUNT_PATH  VAULT_PATH  DB_SCHEMA  REDIS_URL
-```
-
-Todo lo demas (SECRET_KEY, DEBUG, ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS y las
-credenciales de base de datos) vive en un unico secreto KV v2 con la forma
-`{DJANGOCONFIG: {...}, DBCONFIG: {...}}`, validado con pydantic en
-`core/vault.py`. Ver `.env.example` para la estructura exacta.
-
-`DB_SCHEMA` y `REDIS_URL` no son secretos y por eso viven en `.env`: el primero
-selecciona el esquema de Postgres por entorno, el segundo dice donde escucha la
-cola de tareas.
-
-Los dos entornos pueden compartir un mismo Redis sin mezclarse, igual que
-comparten servidor de base de datos. La separacion es doble y automatica: cada
-entorno usa su propio indice de Redis (`.../0` produccion, `.../1` desarrollo) y
-el nombre de la cola lleva el sufijo de `DB_SCHEMA`. Un worker solo consume lo
-que encolo una app apuntando a su mismo esquema, asi que un `.env` mal copiado
-no puede hacer que desarrollo recoja un analisis de produccion. Las cookies de sesion y CSRF llevan ese esquema como
-sufijo, para que iniciar sesion en un entorno no cierre la del otro cuando
-comparten host.
+| Servicio | Qué hace | Puerto |
+|---|---|---|
+| Frontend | Vite sirve la SPA de React y reenvía `/api/` | 8000 |
+| Backend | Django REST Framework expone la API y gestiona los datos | 5173 |
+| PostgreSQL | Guarda las cuentas, los catálogos y los resultados analíticos | 5432 |
+| Redis y Celery | Encolan y procesan los análisis largos | 6379 para Redis |
 
 ## Desarrollo
 
-```bash
-cp .env.example .env    # y rellenar las variables VAULT_*
-make dev                # Django en :8000, Vite en :5173, el tunel a Redis y el worker
-```
-
-`make dev` llama a `scripts/dev.sh`, que levanta los procesos en paralelo con los
-logs etiquetados y los apaga juntos con Ctrl-C.
-
-Redis no corre en local: vive en la MV de produccion, asi que desarrollo llega a
-el por un tunel SSH. Pon el host en `.env`:
-
-```ini
-REDIS_SSH_HOST=usuario@mv     # o un alias de ~/.ssh/config
-```
-
-y `dev.sh` abre el tunel al arrancar -el puerto local lo saca de `REDIS_URL`- y
-lo cierra al salir. Si ya hay algo contestando en `REDIS_URL` no abre nada, para
-no chocar con un tunel que quedara abierto de antes. Sin `REDIS_SSH_HOST` sigue
-valiendo abrirlo a mano con `ssh -N -L 6379:localhost:6379 usuario@mv`.
-
-El worker de Celery solo arranca si hay un Redis respondiendo: sin el se puede
-desarrollar todo salvo lanzar un analisis, que se quedaria encolado. Para
-levantarlo suelto, `make worker`. Exporta
-`VITE_DEV_SERVER=1`, que es lo que hace que la plantilla cargue los assets del
-dev-server en vez del bundle compilado.
-
-Esa variable es independiente de `DEBUG` a proposito: servir los assets desde
-Vite es una decision de flujo de trabajo, no de seguridad, y atarla a `DEBUG`
-obligaria a encenderlo solo para poder trabajar.
-
-Otros comandos (`make` a secas los lista):
+Instala Python 3.11 y Node 22. Desde la raíz, ejecuta:
 
 ```bash
-make check    # manage.py check + tsc --noEmit + lint, sin escribir nada
-make lint     # ruff + eslint
-make format   # ruff format + prettier (reescribe archivos)
-make build    # bundle de produccion en frontend/static/dist
-make migrate  # aplica las migraciones versionadas
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+cp .env.example .env
 ```
 
-Las migraciones **si** estan versionadas, y no deben regenerarse desde cero.
-Solo `services/config` y `services/imports` tienen modelos. Las de `imports`
-llevan una edicion a mano: el nombre de la tabla incluye el esquema de Postgres,
-que cambia por entorno, asi que se calcula en la propia migracion en vez de
-quedar fijado al entorno donde se genero.
-
-El primer usuario que se cree queda como administrador con todos los permisos.
-
-Herramientas de desarrollo: `pip install -r requirements-dev.txt`.
-
-## Produccion
-
-La imagen se construye en tres etapas: el bundle con Node, las dependencias de
-Python, y un runtime que copia ambas cosas y corre como usuario no-root.
+Completa `VAULT_*`, `DB_SCHEMA` y `REDIS_URL` en `.env`. El secreto de Vault contiene la conexión PostgreSQL y la configuración de Django. Define `REDIS_SSH_HOST` si accedes a Redis a través de un túnel.
 
 ```bash
-docker build -t netowl .
-
-# El contenedor que atiende HTTP
-docker run --env-file .env -p 8000:8000 netowl
-
-# El worker: misma imagen, otro comando. SKIP_COLLECTSTATIC porque no sirve estaticos;
-# SKIP_MIGRATE porque las migraciones las aplica el contenedor web al arrancar.
-docker run --env-file .env -e SKIP_COLLECTSTATIC=1 -e SKIP_MIGRATE=1 netowl \
-  celery -A netowl_web worker --concurrency=1 --max-tasks-per-child=1
+make dev
 ```
 
-`collectstatic` se ejecuta en el arranque del contenedor y no al construirlo,
-porque `settings.py` necesita Vault desde el momento en que se importa y durante
-el build no hay red hacia el.
+Abre `http://localhost:8000`. El comando instala las dependencias de Node si faltan, aplica migraciones y levanta Django y Vite. Si Redis está disponible, también inicia Celery.
 
-El despliegue es el `docker-compose.yml` de la raiz: cuatro contenedores,
-Postgres, Redis, la app y el worker. Los dos ultimos usan la misma imagen y solo
-cambian el comando de arranque. `manage.py check_env` revisa, sin cambiar
-nada, lo que el codigo no puede arreglar (TLS de la base, privilegios del rol,
-Redis sin contrasena, DEBUG).
+Ejecuta `make check` para validar Django, TypeScript, Ruff y ESLint. `make build` deja los archivos de la SPA en `frontend/dist/`.
 
-## Notas
+## Producción y QA
 
-- No hay bateria de pruebas todavia. Las comprobaciones disponibles son
-  `make check`.
-- Los analisis largos no corren dentro de la peticion: se encolan en Redis y los
-  ejecuta el worker. La vista responde al instante con el id del trabajo, y la
-  interfaz sondea su fila (`AnalysisJob`) para ir mostrando el log y el progreso
-  mientras se calcula. Al terminar, el desenlace queda en el historial de
-  importaciones, como antes.
-- Un aviso flotante sigue la cola desde cualquier pantalla: que se esta
-  calculando, por donde va y cuantos esperan turno. No aparece si no hay nada.
-- Los analisis se encadenan: se pueden lanzar varios seguidos sin esperar a que
-  termine el anterior. El worker calcula varios a la vez
-  (`WORKER_CONCURRENCY`, 2 por defecto) y el resto espera turno en la cola. Lo
-  unico que se rechaza es pedir dos veces el mismo periodo del mismo modulo, que
-  no calcularia nada nuevo; en ese caso la interfaz se engancha al que ya estaba.
-  Dos analisis del mismo modulo nunca corren a la vez aunque se suba la
-  concurrencia: comparten tabla y los pone en fila un cerrojo en Redis.
-- El analisis mensual recorre el historico de logs una sola vez para los 31
-  dias del mes, no una vez por dia. El detalle esta en `EstadoAcumulado`
-  (`analytics/analyzer/metrics_calc.py`), junto a la version de referencia
-  contra la que se comprueba.
-- Los comentarios, docstrings, mensajes de commit y textos de interfaz estan en
-  espanol.
+Configura `.env` y el secreto de cada entorno. Conserva el volumen PostgreSQL existente y el proxy Nginx hacia el puerto 8000.
+
+```bash
+docker compose up -d --build
+```
+
+Compose inicia el frontend, el backend, PostgreSQL, Redis y el worker. Celery consume los análisis que la API encola. Las páginas, archivos de la SPA y peticiones a la API comparten el dominio público.
+
+## Dónde encontrar cada cosa
+
+- `frontend/src/` contiene las páginas, los componentes y el cliente HTTP.
+- `backend/services/` contiene las rutas de API y la lógica de los dominios.
+- `backend/core/` contiene Vault, el acceso a datos y las utilidades compartidas.
+
+- Guía de despliegue, diagnóstico y administración. [Operación](docs/12-operacion.md)
+- Configuración del entorno, de PostgreSQL y de Redis. [Configuración](docs/02-configuracion.md)
+- Permisos, parámetros y respuestas para clientes HTTP. [API](docs/11-api-endpoints.md)
+- Módulos del producto y convenciones del proyecto. [Índice de documentación](docs/README.md)

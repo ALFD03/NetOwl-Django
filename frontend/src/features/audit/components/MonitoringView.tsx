@@ -61,7 +61,7 @@ function summary(id: string, check: ServiceCheck): string {
 }
 
 function HealthPanel() {
-  const health = useQuery({ queryKey: ['audit', 'health'], queryFn: monitoringApi.health, refetchInterval: 30_000 });
+  const health = useQuery({ queryKey: ['audit', 'health'], queryFn: ({ signal }) => monitoringApi.health(signal), refetchInterval: 30_000 });
 
   return (
     <Panel
@@ -121,7 +121,7 @@ function ActivityPanels() {
   const [hours, setHours] = useState('24');
   const stats = useQuery({
     queryKey: ['audit', 'stats', hours],
-    queryFn: () => monitoringApi.stats(Number(hours)),
+    queryFn: ({ signal }) => monitoringApi.stats(Number(hours), signal),
     refetchInterval: 60_000,
   });
 

@@ -4,7 +4,8 @@ import { apiClient } from './client';
 
 export const auditApi = {
   /** Un registro con su `detail`, que no viaja en la lista. */
-  detail: async <T>(id: number) => (await apiClient.get<T>(`/api/audit/logs/${id}/`)).data,
+  detail: async <T>(id: number, signal?: AbortSignal) =>
+    (await apiClient.get<T>(`/api/audit/logs/${id}/`, { signal })).data,
 };
 
 export interface ServiceCheck {
@@ -50,6 +51,8 @@ export interface StatsResponse {
 
 /** `/api/audit/`: salud de los servicios y actividad por endpoint. */
 export const monitoringApi = {
-  health: async () => (await apiClient.get<HealthResponse>('/api/audit/health/')).data,
-  stats: async (hours: number) => (await apiClient.get<StatsResponse>('/api/audit/stats/', { params: { hours } })).data,
+  health: async (signal?: AbortSignal) =>
+    (await apiClient.get<HealthResponse>('/api/audit/health/', { signal })).data,
+  stats: async (hours: number, signal?: AbortSignal) =>
+    (await apiClient.get<StatsResponse>('/api/audit/stats/', { params: { hours }, signal })).data,
 };

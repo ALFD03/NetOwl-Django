@@ -5,13 +5,22 @@ import axios from 'axios';
 import { apiClient } from './client';
 import type { CurrentUser } from '@/shared/types/auth';
 
+function readCsrfCookieName(value: unknown) {
+  if (typeof value === 'string' && value) apiClient.defaults.xsrfCookieName = value;
+}
+
 export const authApi = {
   /** La cuenta actual, o null sin sesión. También deja la cookie CSRF. */
-  me: async (): Promise<CurrentUser | null> => {
+  me: async ({ signal }: { signal: AbortSignal }): Promise<CurrentUser | null> => {
     try {
-      return (await apiClient.get<CurrentUser>('/api/auth/me/')).data;
+      const response = await apiClient.get<CurrentUser>('/api/auth/me/', { signal });
+      readCsrfCookieName(response.headers['x-csrf-cookie']);
+      return response.data;
     } catch (error) {
-      if (axios.isAxiosError(error) && error.response?.status === 401) return null;
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        readCsrfCookieName(error.response.headers['x-csrf-cookie']);
+        return null;
+      }
       throw error;
     }
   },

@@ -8,10 +8,10 @@ import type { FormEvent, ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Edit3, Plus, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import { ActionMessage, Button, Modal, ToggleGroup, type Column } from '@/shared/ui';
-import type { useCatalogs } from '@/features/subscriptions/hooks/useCatalogs';
+import { ActionBar, ActionMessage, Button, ConfirmModal, IconButton, ToggleGroup, type Column } from '@/shared/ui';
+import type { useCatalogActions } from '../../hooks/catalogs/useCatalogActions';
 
-export type CatalogsState = ReturnType<typeof useCatalogs>;
+type CatalogActions = ReturnType<typeof useCatalogActions>;
 
 /** Evita el envío nativo del formulario y ejecuta la acción. */
 export const send = (event: FormEvent, action: () => void) => {
@@ -25,22 +25,8 @@ export const actionsColumn = <T,>(onEdit: (row: T) => void, onDelete: (row: T) =
   align: 'right',
   accessor: (row: T) => (
     <div className="flex justify-end gap-2">
-      <button
-        type="button"
-        onClick={() => onEdit(row)}
-        className="rounded-lg border border-sky-500/30 p-2 text-sky-400 hover:bg-sky-500/10"
-        title="Editar"
-      >
-        <Edit3 className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        onClick={() => onDelete(row)}
-        className="rounded-lg border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10"
-        title="Eliminar"
-      >
-        <Trash2 className="h-4 w-4" />
-      </button>
+      <IconButton label="Editar" icon={<Edit3 />} onClick={() => onEdit(row)} />
+      <IconButton label="Eliminar" icon={<Trash2 />} tone="danger" onClick={() => onDelete(row)} />
     </div>
   ),
 });
@@ -62,14 +48,17 @@ interface CatalogBarProps {
 /** Las pestañas de la página y, a la derecha, el alta de la que está abierta. */
 export function CatalogBar({ tabs, active, onChange, create }: CatalogBarProps) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-800 bg-surface-secondary p-4 shadow-xl">
+    <ActionBar
+      actions={
+        create && (
+          <Button icon={<Plus className="h-4 w-4" />} onClick={create.onClick}>
+            {create.label}
+          </Button>
+        )
+      }
+    >
       <ToggleGroup activeKey={active} onChange={onChange} options={tabs} />
-      {create && (
-        <Button icon={<Plus className="h-4 w-4" />} onClick={create.onClick}>
-          {create.label}
-        </Button>
-      )}
-    </div>
+    </ActionBar>
   );
 }
 
@@ -78,7 +67,7 @@ export function CatalogBar({ tabs, active, onChange, create }: CatalogBarProps) 
  * contenido de la página. Con `withNotice`, también la confirmación de la última
  * que salió bien: la usan las páginas donde se registra en serie sin salir de ellas.
  */
-export function CatalogErrorView({ c, withNotice = false }: { c: CatalogsState; withNotice?: boolean }) {
+export function CatalogErrorView({ c, withNotice = false }: { c: Pick<CatalogActions, 'error' | 'notice'>; withNotice?: boolean }) {
   const status = c.error
     ? { type: 'error' as const, text: c.error }
     : withNotice && c.notice
@@ -94,31 +83,20 @@ export function CatalogErrorView({ c, withNotice = false }: { c: CatalogsState; 
 }
 
 /** Confirmación de borrado de la fila que el hook tiene marcada. */
-export function ConfirmDelete({ c, children }: { c: CatalogsState; children?: ReactNode }) {
+export function ConfirmDelete({ c, children }: { c: Pick<CatalogActions, 'deleting' | 'setDeleting' | 'confirmDelete' | 'saving'>; children?: ReactNode }) {
   return (
-    <Modal
+    <ConfirmModal
       isOpen={Boolean(c.deleting)}
       onClose={() => c.setDeleting(null)}
-      title="Confirmar eliminación"
-      subtitle="Esta acción no se puede deshacer"
-      icon={<Trash2 className="h-5 w-5 text-rose-400" />}
-      theme="red"
-      size="sm"
-    >
-      <div className="space-y-5">
-        <p className="text-sm text-slate-300">
+      onConfirm={c.confirmDelete}
+      isLoading={c.saving}
+      message={
+        <p>
           ¿Eliminar <strong className="text-white">{c.deleting?.name}</strong> del catálogo?
         </p>
-        {children}
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => c.setDeleting(null)}>
-            Cancelar
-          </Button>
-          <Button variant="danger" isLoading={c.saving} onClick={c.confirmDelete}>
-            Eliminar
-          </Button>
-        </div>
-      </div>
-    </Modal>
+      }
+    >
+      {children}
+    </ConfirmModal>
   );
 }

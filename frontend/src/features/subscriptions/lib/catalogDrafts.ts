@@ -117,13 +117,6 @@ export type MonthTargetDraft = {
 };
 export type TrafficLightDraft = TargetsTrafficLight;
 
-/**
- * La pestaña activa. Las de Productos, Estructura y Notificaciones son nombres
- * fijos; las de Ventas llevan sección: `estructura/unidades`, `estructura/sites`,
- * `estructura/objetivos` y, por equipo, `<slug>/<rol>` y `<slug>/condiciones`.
- */
-export type CatalogView = string;
-
 /** Los roles que aparecen en `Vendedor` (usuario de Odoo) y no en `Medio`. */
 const ROLES_WITH_USER: SalesRole[] = ['coord_oficina', 'administradora'];
 

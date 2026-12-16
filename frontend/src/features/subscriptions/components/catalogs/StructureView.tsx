@@ -4,13 +4,14 @@ import { Gauge, MapPin, Network } from 'lucide-react';
 
 import { AppLayout } from '@/shared/layout/AppLayout';
 import { DataTable, Modal, NeonContainer, type Column } from '@/shared/ui';
-import { useCatalogs } from '@/features/subscriptions/hooks/useCatalogs';
+import { useStructureCatalog } from '../../hooks/catalogs/useStructureCatalog';
 import type {
   CatalogNamed,
   CatalogZone,
   CatalogsStructureProps,
 } from '@/features/subscriptions/types';
-import { NameForm, ZoneForm } from './StructureForms';
+import { NameForm } from './StructureForms';
+import { ZoneModal } from './ProductAndZoneModals';
 import { CatalogBar, ConfirmDelete, CatalogErrorView, actionsColumn, send } from './CatalogCommon';
 
 /**
@@ -21,7 +22,7 @@ import { CatalogBar, ConfirmDelete, CatalogErrorView, actionsColumn, send } from
 export function StructureView({
   zones, sites, states, coordinators, technologies, newZone,
 }: CatalogsStructureProps) {
-  const c = useCatalogs({ initialView: 'zonas', sites, states, newZone });
+  const c = useStructureCatalog(sites, states, newZone);
 
   const zoneColumns: Column<CatalogZone>[] = [
     { header: 'Zona', accessor: 'name', sortKey: 'name' },
@@ -81,28 +82,15 @@ export function StructureView({
         </NeonContainer>
       )}
 
-      <Modal
-        isOpen={Boolean(c.zoneDraft)}
-        onClose={c.closeForms}
-        title={c.zoneDraft?.id ? 'Editar zona' : 'Nueva zona'}
-        subtitle="Nodo de red: site, estado y unidad de negocio por los que se agrupa"
-        icon={<Network className="h-5 w-5 text-sky-400" />}
-        theme="blue"
-      >
-        {c.zoneDraft && (
-          <ZoneForm
-            value={c.zoneDraft}
-            sites={sites}
-            states={states}
-            coordinators={coordinators}
-            technologies={technologies}
-            saving={c.saving}
-            onChange={(patch) => c.setZoneDraft({ ...c.zoneDraft!, ...patch })}
-            onSubmit={(e) => send(e, () => c.save('zonas', { ...c.zoneDraft }))}
-            onClose={c.closeForms}
-          />
-        )}
-      </Modal>
+      <ZoneModal
+        draft={c.zoneDraft}
+        setDraft={c.setZoneDraft}
+        actions={c}
+        sites={sites}
+        states={states}
+        coordinators={coordinators}
+        technologies={technologies}
+      />
 
       <Modal
         isOpen={Boolean(c.nameDraft)}

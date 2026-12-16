@@ -130,6 +130,14 @@ def _run_support(job: AnalysisJob, console: JobConsole):
     return message, {"periodo_label": job.period, "dias_calculados": days}
 
 
+def _run_project(job: AnalysisJob, console: JobConsole):
+    """Calcula las dos actividades del periodo."""
+    from services.project.analytics.analyzer import run_project_analysis
+
+    run_project_analysis(job.period, console.progress)
+    return f"Análisis de Proyectos completado para {job.period}.", {"periodo_label": job.period}
+
+
 def _run_lifetime(job: AnalysisJob, console: JobConsole):
     """Lifetime de las bajas de cada mes, desde enero de 2026.
 
@@ -150,6 +158,7 @@ RUNNERS: dict[str, Callable[[AnalysisJob, JobConsole], tuple[str, dict]]] = {
     'subs_analysis': _run_subscriptions,
     'crm_analysis': _run_crm,
     'support_analysis': _run_support,
+    'project_analysis': _run_project,
     'subs_lifetime': _run_lifetime,
 }
 

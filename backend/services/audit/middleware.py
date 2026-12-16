@@ -21,20 +21,22 @@ AUDITED_READS = frozenset({
     ("subscriptions", "churn_detail"),
     ("commissions", "sales"),
     ("commissions", "archive_detail"),
+    ("surveys", "respondents"),
 })
 
 # Por encima de este tamaño la respuesta es un listado, no un mensaje.
 MAX_RESPONSE = 64 * 1024
 
 
-def _payload(request):
+def _payload(request, response):
     """Lo que envió el cliente, en una forma que se pueda guardar."""
     if request.method == "GET":
         return {key: values if len(values) > 1 else values[0] for key, values in request.GET.lists()}
     content_type = request.content_type or ""
     if content_type == "application/json":
         try:
-            return json.loads(request.body or b"null")
+            api_request = (getattr(response, "renderer_context", None) or {}).get("request")
+            return api_request.data if api_request is not None else json.loads(request.body or b"null")
         except Exception:
             return None
     if content_type.startswith("multipart/") or content_type == "application/x-www-form-urlencoded":
@@ -111,7 +113,7 @@ class AuditMiddleware:
         if not via_token and request.method not in WRITE_METHODS and key not in AUDITED_READS:
             return
 
-        payload = _payload(request)
+        payload = _payload(request, response)
         match = getattr(request, "resolver_match", None)
         record(
             request,

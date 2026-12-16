@@ -7,9 +7,10 @@
  */
 
 import { EyeOff, Plus, ShieldAlert } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 import { Button, DataTable, Modal, StatusMessage, type Column } from '@/shared/ui';
-import type { PendingProduct } from '@/shared/types/subscriptions';
+import type { PendingProduct } from '@/shared/types/catalogs';
 import type { CatalogBlock } from '../lib/catalog';
 
 export interface CatalogBlockModalProps {
@@ -37,6 +38,7 @@ export function CatalogBlockModal({
   ignoring,
   error,
 }: CatalogBlockModalProps) {
+  const navigate = useNavigate();
   const columns: Column<PendingProduct>[] = [
     { header: 'Producto', accessor: 'name', sortKey: 'name' },
     { header: 'Órdenes', accessor: 'orders', align: 'right', sortKey: 'orders' },
@@ -48,9 +50,7 @@ export function CatalogBlockModal({
           <Button
             size="sm"
             icon={<Plus className="h-4 w-4" />}
-            onClick={() => {
-              window.location.href = `/catalogos/productos/?new_plan=${encodeURIComponent(row.name)}`;
-            }}
+            onClick={() => navigate(`/catalogos/productos/?new_plan=${encodeURIComponent(row.name)}`)}
           >
             Crear plan
           </Button>

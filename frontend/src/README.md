@@ -40,7 +40,11 @@ accumulated up to it, and how it compares with the previous computed day. Each
 module declares its metrics in a `*DaySummary.ts` spec, and the `kind` there
 (`flujo`, `stock`, `tasa`) is load-bearing — it says whether subtracting two days
 means anything. Subscriptions builds the same series out of the month it already
-receives.
+receives. With `can_view_all_periods` the payload also carries the previous month's
+light series (`previous_month`, `previous_series`; Support adds `previous_group_series`),
+and `DaySummary previous=` puts on each card how the metric stood on the same day of
+that month (`readReference`): month-to-date for a `flujo`, the day's value otherwise,
+falling back to that month's last cut before the day when it is shorter.
 
 **The heavy half — the dimensional breakdown.**
 
@@ -51,8 +55,8 @@ receives.
   block of every seller, branch, work group or zone. `shared/hooks/useDayPayload`
   serves it from an in-memory cache — a visited day repaints with no request, the
   neighbours are prefetched while the bar sits still, the last resolved day stays
-  on screen while a new one travels, and the cache is capped because holding the
-  whole month is the original problem. `shared/hooks/useDayCuts` owns the
+  on screen while a new one travels. The breakdown identifies the resolved day,
+  shows query errors with a retry, and keeps at most twelve days in memory. `shared/hooks/useDayCuts` owns the
   selected day and writes `?day=` into the URL with `replaceState`, so a reload
   lands where you were without costing a visit.
 
@@ -62,33 +66,29 @@ analysis. `shared/ui/inputs/DayProgressBar` is the same component in all three.
 ## The three rules
 
 **1. `pages/` is only imported by `app/`.**
-Every page is registered in `app/routes.tsx` with the `/api/` endpoint that feeds it:
+Register every page and its permissions in `app/routes.tsx`. For routes backed by a query,
 `apiPage(endpoint, load)` fetches it with the URL's parameters and passes the JSON as
-props. Below the page, `usePageProps()` reads that data, `useVisit()` changes the URL's
+props. The route shows a skeleton while its initial data or component loads. Below the page, `usePageProps()` reads that data, `useVisit()` changes the URL's
 parameters (refetching without unmounting; `remount: true` starts the page afresh once
 the new data arrives). Nobody reloads by hand: every successful write, and every
 analysis that finishes, invalidates the query cache (`onDataChanged` in
 `shared/lib/api/client.ts`), so whatever is on screen refetches with its state kept.
 
-Pages hold no logic. A page picks a layout and a feature view. It has no title: the
-heading is the breadcrumb ("Module › Page"), derived from the URL, so the page declares
-nothing about where it sits:
+A route mounts its feature screen. The screen composes the layout, filters and
+sections, and the feature hook prepares the data and actions. Use typed options
+for column and metric definitions, and pass render functions where a cell needs
+domain-specific markup. The page title comes from the URL breadcrumb.
 
 ```tsx
-export default function CrmDashboard(props: CrmDashboardProps) {
-  const data = useCrmDashboard(props);
-  return (
-    <AppLayout>
-      <CrmDashboardView data={data} />
-    </AppLayout>
-  );
+export default function Analytics(props: CrmAnalyticsProps) {
+  return <CrmAnalyticsScreen {...props} />;
 }
 ```
 
 **2. Dependencies point one way: `pages → features → shared`.**
 `shared/` must never import from `features/` or `pages/`. If shared code needs a type
 from a feature, the type belongs in `shared/types` instead. Features should not import
-each other; promote the common part to `shared/`.
+each other. Use `@/` when crossing layers and relative paths within a feature.
 
 **3. No one-off components.**
 Before writing markup, check `shared/ui`. If the thing you need is a variant of something
@@ -101,6 +101,12 @@ Concretely, these already exist — do not re-inline them:
 | Need | Use |
 | --- | --- |
 | Framed neutral box | `Panel` |
+| Top bar of a management page (pickers left, actions right) | `ActionBar` |
+| Period and local dimensions in Analytics | `AnalyticsFilters` and a labelled `ToggleGroup` |
+| Cancel and submit controls in a form dialog | `ModalFooter` with `Button` |
+| Confirm an irreversible action; never `window.confirm` | `ConfirmModal` |
+| Icon-only action in a row or card | `IconButton` |
+| Short pill label (kind, state, count) | `Badge` |
 | Accent/gradient dashboard card | `NeonContainer` |
 | Full-screen auth card | `AuthCard` |
 | Label + value readout | `StatTile` |
@@ -113,10 +119,13 @@ Concretely, these already exist — do not re-inline them:
 | Result banner of a load or export | `StatusMessage` |
 | Result of a user write (save, delete…): shows inside the open modal, or inline without one; never `alert()` | `ActionMessage` |
 | Server execution log | `ConsoleOutput` |
-| Labelled input with leading icon | `TextField` |
+| Labelled input with leading icon | `TextField` (`hideLabel` inside a row) |
+| Multi-line text input | `TextArea` |
+| Pick one or several answers as chips | `ChoiceChips` |
 | Segmented view switch | `ToggleGroup` |
 | On/off boolean, labelled | `Switch` |
 | Filter capsule (label cap + control) | `FilterField` |
+| Year of a dashboard | `YearSelector` |
 | Sortable/searchable/filterable table | `DataTable` |
 | Download button (any file) | `ExportButton` |
 
@@ -146,17 +155,17 @@ variant for table cells) and `EtaFormsExportButton` (with its rate selector weld
 to its right) are all the same button underneath. Mounting it inside another capsule
 takes `seamless`, so it doesn't draw a border of its own.
 
-`DataTable` is the *only* table. Free-text search, click-to-sort and per-column
+`DataTable` is the default for lists. Free-text search, keyboard-accessible sorting and per-column
 filters live in it, so a screen that hand-rolls `<table>` markup silently loses
-all three — which is exactly what had happened to the ETA master screen. Mark a
-column `filterable` to get a dropdown whose options are derived from the data;
+all three. Pass a stable `rowKey` for interactive lists. `onRowClick` also
+provides a keyboard-accessible detail action. Mark a column `filterable` to get a dropdown whose options are derived from the data;
 add `filterValue` when the cell is rendered by a function and the raw field is
 not what the reader would pick from a list (a boolean shown as `Sí`/`—` filters
 as `Sí`/`No`, not `true`/`false`).
 
 **Every table pages at 20 rows** (`ROWS_PER_PAGE`). `DataTable` does it by
 default (`pageSize={0}` shows everything); the few hand-built read-only tables
-(the dashboards' history, `NodePerformanceTable`, `UsersTable`) use the same
+such as `NodePerformanceTable` use the same
 `usePagination` + `Pagination` pair, so the pager is one component everywhere.
 **Every paginated table carries it twice, above and below** (`posicion="arriba"`
 and the default `abajo`, sharing one `estado`): at 20 rows, scrolling down to the
@@ -221,9 +230,9 @@ it will read in the light one.
 - The choice (`claro` / `oscuro` / `sistema`, the default, which follows
   `prefers-color-scheme` live) is per browser, in `localStorage` (`netowl-tema`), set from
   the sidebar footer. `shared/hooks/useTheme` owns it; an inline script in
-  `templates/app.html` applies it before the first paint, so the two must agree on the key
+  `public/theme.js` applies it before the first paint, so the two must agree on the key
   and the rule.
-- Images with white lettering have `_light` variants in `frontend/static/img/`
+- Images with white lettering have `_light` variants in `frontend/public/static/img/`
   (`logo_sidebar_light.png`, `isotipo_sidebar_light.png`), derived from `logo_light.png`
   the same way as the dark ones.
 
@@ -288,8 +297,8 @@ prefer `dvh` to `vh`/`h-screen`: on a phone `100vh` includes the address bar.
    longest prefix.
 2. Create `features/<module>/` with `types.ts`, `hooks/`, `components/`, `index.ts`.
 3. Create the page shells under `pages/<Module>/` and register them in `app/routes.tsx`
-   with their endpoint; on the Django side, a `page(...)` route in the module's `urls.py`
-   and the endpoint in its `api_urls.py`.
+   with their permissions and endpoint. In Django register the endpoint in the module's
+   `api_urls.py`.
 
 ## Async actions
 
@@ -315,7 +324,9 @@ The components still live in `features/subscriptions/components/catalogs/`: the
 objectives tab leans on `features/subscriptions/lib/targets.ts` and the subscriptions
 form controls, and pages may compose any feature, so moving them would only have meant
 promoting all of that to `shared/` for nothing. `CatalogCommon.tsx` holds what the four
-pages share (tab bar, action column, delete confirmation); `useCatalogs` serves all four.
+pages share (tab bar, action column, delete confirmation). Each catalog declares
+its own typed drafts and uses `useCatalogActions` for writes and feedback.
+`PlanModal` and `ZoneModal` also serve the corresponding notification actions.
 
 **Notificaciones** is not a catalogue but what is *missing*: names already imported
 that no row recognises, per area (products, zones), plus the ones someone decided to
@@ -335,7 +346,7 @@ is intact and the file can be re-uploaded once the decisions are made.
 payment conditions). The report is calculated on the server; the client only edits what the server cannot know (the
 objective %, a business unit's growth when the month is not analysed, the review decisions) and reloads. The
 sale-by-sale detail is fetched from `api/commissions/sales/` the first time it is needed and kept per period in
-`useCommissionsReport`. Condiciones opens read-only, explaining each rule with what it pays (who is paid what per
+`useCommissionsReport`. The review, payment detail and Excel download share the same query per period. Condiciones opens read-only, explaining each rule with what it pays (who is paid what per
 sale, the advisor's tiers with their jumps and a simulator, the business-unit growth tiers, the period's dates), and
 switches to the forms on «Editar». `lib/conditions.ts` mirrors `rules.advisor_payment`, `payments._step` and the
 checks of `rules.validate_advisor_tiers` / `teams.validate_parameters` (`conditions_save`) only to show the effect of an edit and flag errors in the

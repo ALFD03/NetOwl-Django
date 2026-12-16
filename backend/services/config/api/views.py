@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.models import User
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from pydantic import BaseModel, Field
 
 from services.config.auth import attempt_login, can_act_on, effective_permissions, has_permission
+from services.config.landing import resolve_landing_url
 from services.config.models import ApiToken
-from services.config.pages import resolve_landing_url
 
 from .endpoint import ApiError, endpoint
 
@@ -48,7 +50,7 @@ def me_payload(request) -> dict:
         "role": profile.role if profile else None,
         "group": profile.group.name if profile and profile.group else None,
         "permissions": effective_permissions(user),
-        "landing": resolve_landing_url(request),
+        "landing": resolve_landing_url(user),
         "auth": "token" if token else "session",
         "token": {"prefix": token.prefix, "name": token.name, "expires_at": _iso(token.expires_at)} if token else None,
     }
@@ -86,10 +88,17 @@ def logout_view(request):
     logout(request)
 
 
+@never_cache
 @ensure_csrf_cookie
-@endpoint()
 def me(request):
-    """La cuenta actual. Entrega además la cookie CSRF, también a un anónimo (401)."""
+    """Entrega la cookie CSRF y su nombre incluso para una cuenta anónima."""
+    response = _me(request)
+    response["X-CSRF-Cookie"] = settings.CSRF_COOKIE_NAME
+    return response
+
+
+@endpoint()
+def _me(request):
     return me_payload(request)
 
 

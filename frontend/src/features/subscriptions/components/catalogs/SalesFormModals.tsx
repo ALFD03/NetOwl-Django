@@ -4,7 +4,8 @@ import { Banknote, Briefcase, Building, Crown, MapPin, Target, TrafficCone } fro
 
 import { Modal } from '@/shared/ui';
 import type { CatalogSalesPerson, CatalogsSalesProps } from '@/features/subscriptions/types';
-import { send, type CatalogsState } from './CatalogCommon';
+import { send } from './CatalogCommon';
+import type { useSalesCatalog } from '../../hooks/catalogs/useSalesCatalog';
 import { ConditionsForm } from './RoleConditions';
 import { OfficeTargetForm } from './OfficeTargetForm';
 import { MembershipForm, SiteForm, UnitForm } from './SalesForms';
@@ -23,7 +24,7 @@ export function SalesFormModals({
   overallWithoutException,
   catalogNodes,
 }: {
-  c: CatalogsState;
+  c: ReturnType<typeof useSalesCatalog>;
   props: CatalogsSalesProps;
   /** El equipo y el rol de la persona en edición. */
   teamDraft: Team | undefined;

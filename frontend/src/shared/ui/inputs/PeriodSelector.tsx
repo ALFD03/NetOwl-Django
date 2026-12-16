@@ -11,6 +11,7 @@ interface Props {
   options: string[];
   onChange: (v: string) => void;
   className?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -23,7 +24,7 @@ interface Props {
  * cerraba solo en cuanto algo reajustaba el layout. Ahora el menu es propio y
  * se dibuja en un portal anclado al boton.
  */
-export function PeriodSelector({ label = 'Mes', icon, value, options, onChange, className = '' }: Props) {
+export function PeriodSelector({ label = 'Mes', icon, value, options, onChange, className = '', disabled }: Props) {
   const choices = useMemo(
     () => options.map((p) => ({ value: p, label: formatPeriodLabel(p) })),
     [options],
@@ -33,6 +34,7 @@ export function PeriodSelector({ label = 'Mes', icon, value, options, onChange, 
     <FilterField label={label} icon={icon} className={className}>
       <SelectMenu
         value={value}
+        disabled={disabled}
         options={choices}
         onChange={onChange}
         placeholder="Sin periodos"

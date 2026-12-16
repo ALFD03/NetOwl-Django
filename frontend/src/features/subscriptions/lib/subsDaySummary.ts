@@ -23,7 +23,7 @@
  * flecha.
  */
 
-import type { DayCardSpec, DayChartSpec } from '@/shared/ui';
+import type { DayCardSpec, DayChartSpec } from '@/shared/ui/metrics/charts';
 
 import type { TargetsTrafficLight } from '../types';
 import { churnTone } from './targets';

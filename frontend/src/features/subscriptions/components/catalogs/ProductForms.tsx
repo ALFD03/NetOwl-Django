@@ -23,22 +23,9 @@ import type { CatalogOption, CatalogRegulatoryPlan } from '@/features/subscripti
 /** Valor del desplegable cuando el plan todavía no está agrupado. */
 const NO_REGULATORY = '';
 
-/**
- * Formularios de los catálogos, en el mismo lenguaje que el maestro ETA.
- *
- * Uno por catálogo y no un formulario genérico guiado por metadatos: un plan
- * tiene nueve campos con reglas propias y un estado tiene uno, y la versión
- * genérica acaba siendo más difícil de leer que las cinco explícitas. Lo que sí
- * se comparte es la forma —tarjetas, franja, pie—, que vive en `FormControls`.
- */
+type OptionAppearance = { icon: ReactNode; description: string; tone: FormTone };
 
-/**
- * Cómo se presenta cada tecnología como tarjeta.
- *
- * Son dos y solo dos —la red es fibra o radio—, y las manda el servidor
- * (`TECNOLOGIA_CHOICES`): esto solo les pone cara.
- */
-const TECHNOLOGY_UI: Record<string, { icon: ReactNode; description: string; tone: FormTone }> = {
+const TECHNOLOGY_UI: Record<string, OptionAppearance> = {
   FTTH: {
     icon: <Zap />,
     description: 'Fibra hasta el hogar. Alámbrico para la reguladora.',
@@ -51,12 +38,7 @@ const TECHNOLOGY_UI: Record<string, { icon: ReactNode; description: string; tone
   },
 };
 
-// Respaldo por si el servidor añadiera una opción que aquí no tiene cara: la
-// tarjeta aparece igualmente, con icono genérico, en vez de desaparecer.
-const DEFAULT_TECHNOLOGY = { icon: <Network />, description: '', tone: 'blue' as FormTone };
-const DEFAULT_PERSON = { icon: <User />, description: '', tone: 'blue' as FormTone };
-
-const PERSON_UI: Record<string, { icon: ReactNode; description: string; tone: FormTone }> = {
+const PERSON_UI: Record<string, OptionAppearance> = {
   nat: {
     icon: <User />,
     description: 'Suscriptor residencial. Suma como persona natural.',
@@ -69,34 +51,85 @@ const PERSON_UI: Record<string, { icon: ReactNode; description: string; tone: Fo
   },
 };
 
-export function TechnologyCards({
-  options,
-  value,
-  onChange,
-  label = 'Tecnología',
-}: {
+type OptionCardsProps = {
   options: CatalogOption[];
   value: string;
   onChange: (inputValue: string) => void;
   label?: string;
+};
+
+function ProductOptionCards({
+  options,
+  value,
+  onChange,
+  label,
+  appearance,
+  fallbackIcon,
+}: OptionCardsProps & {
+  label: string;
+  appearance: Record<string, OptionAppearance>;
+  fallbackIcon: ReactNode;
 }) {
   return (
     <OptionCardGroup label={label} columns="md:grid-cols-2">
       {options.map((option) => {
-        const ui = TECHNOLOGY_UI[option.value] ?? DEFAULT_TECHNOLOGY;
+        const ui = appearance[option.value];
         return (
           <OptionCard
             key={option.value}
-            icon={ui.icon}
+            icon={ui?.icon ?? fallbackIcon}
             title={option.label}
-            description={ui.description}
-            tone={ui.tone}
+            description={ui?.description ?? ''}
+            tone={ui?.tone ?? 'blue'}
             selected={value === option.value}
             onSelect={() => onChange(option.value)}
           />
         );
       })}
     </OptionCardGroup>
+  );
+}
+
+export function TechnologyCards({ label = 'Tecnología', ...props }: OptionCardsProps) {
+  return <ProductOptionCards {...props} label={label} appearance={TECHNOLOGY_UI} fallbackIcon={<Network />} />;
+}
+
+type PlanRate = Pick<PlanDraft, 'data_mbps' | 'price'>;
+
+function PlanRateFields({ value, onChange, regulatory = false }: {
+  value: PlanRate;
+  onChange: (patch: Partial<PlanRate>) => void;
+  regulatory?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Field
+        label="Velocidad (Mbps)"
+        hint={regulatory ? 'De aquí salen las velocidades de subida, de bajada y el consumo teórico.' : undefined}
+      >
+        <input
+          type="number"
+          min="0"
+          step="any"
+          className={modalInputClass}
+          value={value.data_mbps}
+          onChange={(e) => onChange({ data_mbps: Number(e.target.value) })}
+        />
+      </Field>
+      <Field
+        label="Precio"
+        hint={regulatory ? 'En divisa. La renta básica en bolívares es este precio por la tasa del BCV del mes, que se fija en el reporte.' : undefined}
+      >
+        <input
+          type="number"
+          min="0"
+          step="any"
+          className={modalInputClass}
+          value={value.price}
+          onChange={(e) => onChange({ price: Number(e.target.value) })}
+        />
+      </Field>
+    </div>
   );
 }
 
@@ -138,22 +171,14 @@ export function PlanForm({
         onChange={(technology) => onChange({ technology })}
       />
 
-      <OptionCardGroup label="Tipo de suscriptor" columns="md:grid-cols-2">
-        {personTypes.map((option) => {
-          const ui = PERSON_UI[option.value] ?? DEFAULT_PERSON;
-          return (
-            <OptionCard
-              key={option.value}
-              icon={ui.icon}
-              title={option.label}
-              description={ui.description}
-              tone={ui.tone}
-              selected={value.person_type === option.value}
-              onSelect={() => onChange({ person_type: option.value })}
-            />
-          );
-        })}
-      </OptionCardGroup>
+      <ProductOptionCards
+        label="Tipo de suscriptor"
+        options={personTypes}
+        value={value.person_type}
+        onChange={(person_type) => onChange({ person_type })}
+        appearance={PERSON_UI}
+        fallbackIcon={<User />}
+      />
 
       <FormColumns>
         <div className="space-y-4">
@@ -197,29 +222,7 @@ export function PlanForm({
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Velocidad (Mbps)">
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className={modalInputClass}
-                value={value.data_mbps}
-                onChange={(e) => onChange({ data_mbps: Number(e.target.value) })}
-              />
-            </Field>
-
-            <Field label="Precio">
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className={modalInputClass}
-                value={value.price}
-                onChange={(e) => onChange({ price: Number(e.target.value) })}
-              />
-            </Field>
-          </div>
+          <PlanRateFields value={value} onChange={onChange} />
 
           {value.person_type === 'PYME' && (
             <Field
@@ -316,22 +319,14 @@ export function RegulatoryPlanForm({
         label="Tecnología declarada"
       />
 
-      <OptionCardGroup label="Tipo de suscriptor declarado" columns="md:grid-cols-2">
-        {personTypes.map((option) => {
-          const ui = PERSON_UI[option.value] ?? DEFAULT_PERSON;
-          return (
-            <OptionCard
-              key={option.value}
-              icon={ui.icon}
-              title={option.label}
-              description={ui.description}
-              tone={ui.tone}
-              selected={value.person_type === option.value}
-              onSelect={() => onChange({ person_type: option.value })}
-            />
-          );
-        })}
-      </OptionCardGroup>
+      <ProductOptionCards
+        label="Tipo de suscriptor declarado"
+        options={personTypes}
+        value={value.person_type}
+        onChange={(person_type) => onChange({ person_type })}
+        appearance={PERSON_UI}
+        fallbackIcon={<User />}
+      />
 
       <FormColumns>
         <div className="space-y-4">
@@ -360,35 +355,7 @@ export function RegulatoryPlanForm({
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field
-              label="Velocidad (Mbps)"
-              hint="De aquí salen las velocidades de subida, de bajada y el consumo teórico."
-            >
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className={modalInputClass}
-                value={value.data_mbps}
-                onChange={(e) => onChange({ data_mbps: Number(e.target.value) })}
-              />
-            </Field>
-
-            <Field
-              label="Precio"
-              hint="En divisa. La renta básica en bolívares es este precio por la tasa del BCV del mes, que se fija en el reporte."
-            >
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className={modalInputClass}
-                value={value.price}
-                onChange={(e) => onChange({ price: Number(e.target.value) })}
-              />
-            </Field>
-          </div>
+          <PlanRateFields value={value} onChange={onChange} regulatory />
 
           <OptionCard
             className="w-full"

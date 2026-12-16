@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.day_metrics import previous_month
 from core.utils import clean_periods, request_int
 from services.config.api import ApiError, endpoint
 from services.config.auth import has_permission
@@ -12,6 +13,7 @@ from services.config.periods import (
     sees_all_periods,
     visible_period,
     visible_periods,
+    visible_year,
 )
 from services.support.analytics.day_metrics import get_support_day_payload, get_support_day_series
 from services.support.analytics.flow import get_open_tickets
@@ -27,26 +29,33 @@ from services.support.api_keys import SUPPORT_KEYS
 PERIOD_DENIED = "Acceso denegado. Solo puedes ver el último periodo evaluado."
 
 
-def _metric_totals(request) -> dict:
-    """El global, o solo el último periodo si la cuenta no ve todos."""
-    if sees_all_periods(request):
-        return get_support_metric_totals()
-    period = visible_period(request, None, get_support_periods)
-    if not period:
-        return {"periodos_evaluados": 0, "resumen_global": {}, "por_grupo_trabajo": {}, "historico_tendencias": []}
-    return get_support_metric_totals(only=period)
-
-
 @endpoint(perms=["can_view_support", "can_view_support_dashboard"], require_all=True, keys=SUPPORT_KEYS)
 def dashboard(request):
-    """El promedio de los periodos evaluados y, con su permiso, los tickets abiertos hoy."""
+    """El promedio del año `?year=` (o del más reciente) y, con su permiso, los tickets abiertos hoy."""
+    years, year, periods = visible_year(request, get_support_periods(), request.GET.get("year"))
     open_tickets = get_open_tickets() if has_permission(request.user, "can_view_support_open") else None
-    return {"metrics": _metric_totals(request), "abiertos": open_tickets}
+    return {"metrics": get_support_metric_totals(periods), "years": years, "year": year, "abiertos": open_tickets}
+
+
+def _previous_series(request, month: str) -> dict:
+    """La serie ligera del mes anterior (total y por grupo), si la cuenta puede ver más de un periodo."""
+    if not month or not sees_all_periods(request):
+        return {}
+    previous = previous_month(month)
+    series = get_support_day_series(previous)
+    return {
+        "previous_month": previous,
+        "previous_series": series.get("serie", {}),
+        "previous_group_series": series.get("serie_grupos", {}),
+    }
 
 
 @endpoint(perms=["can_view_support_analytics"], keys=SUPPORT_KEYS)
 def analytics(request):
-    """El bloque de un periodo al corte `?day=` (o al último) y la serie ligera del mes."""
+    """El bloque de un periodo al corte `?day=` (o al último) y la serie ligera del mes.
+
+    Con `can_view_all_periods` lleva también la del mes anterior: la referencia del mismo día.
+    """
     periods = visible_periods(request, get_support_periods())
     data = get_support_analytics_structured(visible_period(request, request.GET.get("period"), lambda: periods))
     period = data.get("periodo", "")
@@ -67,6 +76,7 @@ def analytics(request):
             "dia": active_day,
             "serie": series.get("serie", {}),
             "serie_grupos": series.get("serie_grupos", {}),
+            **_previous_series(request, period),
         },
         "periods": periods,
         "selectedPeriod": period,

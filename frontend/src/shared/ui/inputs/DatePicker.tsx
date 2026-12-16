@@ -140,8 +140,8 @@ export function DatePicker({
             ref={panelRef}
             role="dialog"
             aria-label={label}
-            style={{ top: coords.top, left: coords.left, width: coords.width }}
-            className="fixed z-[100] rounded-2xl border border-slate-700/80 bg-surface-secondary p-4 shadow-2xl backdrop-blur-xl"
+            style={coords}
+            className="fixed z-[100] overflow-y-auto rounded-2xl border border-slate-700/80 bg-surface-secondary p-4 shadow-2xl backdrop-blur-xl"
           >
             <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-3">
               <button

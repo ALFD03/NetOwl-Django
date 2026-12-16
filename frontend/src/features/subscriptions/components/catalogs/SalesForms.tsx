@@ -31,7 +31,7 @@ import { CheckboxList } from './CheckboxList';
 export const ROLE_UI: Record<SalesRole, { icon: ReactNode; short: string; description: string; tone: FormTone }> = {
   jefe: { icon: <ShieldCheck />, short: 'Jefe', description: 'Lleva el equipo entero. Aparece en «Medio» y «Oportunidad/Administrador».', tone: 'amber' },
   jefe_un: { icon: <Crown />, short: 'Jefe de UN', description: 'Lleva varias unidades de negocio. Cobra por todas sus ventas y por su cumplimiento de ingresos.', tone: 'amber' },
-  coord_un: { icon: <Crown />, short: 'Coord. de UN', description: 'Lleva una unidad de negocio. Cobra por su crecimiento y su churn.', tone: 'amber' },
+  coord_un: { icon: <Crown />, short: 'Coord. de UN', description: 'Lleva una o varias unidades de negocio. Cobra según sus indicadores de crecimiento y churn.', tone: 'amber' },
   gerente_un: { icon: <Crown />, short: 'Gerente de UN', description: 'Lleva varias unidades de negocio.', tone: 'amber' },
   gerente_ops: { icon: <Landmark />, short: 'Gerente de operaciones', description: 'Cobra por las ventas de las unidades de negocio que tiene. No aparece en las suscripciones.', tone: 'sky' },
   coord_oficina: { icon: <Building />, short: 'Coord. de oficina', description: 'Lleva una oficina de un site. Aparece en «Vendedor», como usuario de Odoo.', tone: 'purple' },
@@ -272,10 +272,10 @@ export function MembershipForm({
       {role.units && (
         <CheckboxList
           label="Unidades de negocio"
-          hint={role.units === 'una' ? 'Lleva exactamente una.' : 'Las que lleva: cobra por sus ventas.'}
+          hint="Selecciona al menos una unidad de negocio."
           options={units.map((u) => ({ id: u.id, name: u.name, detail: u.teams.join(', ') }))}
           selection={value.unit_ids}
-          onChange={(ids) => onChange({ unit_ids: role.units === 'una' ? ids.slice(-1) : ids })}
+          onChange={(unit_ids) => onChange({ unit_ids })}
         />
       )}
 
