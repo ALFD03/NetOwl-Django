@@ -41,7 +41,7 @@ export function SupportTrendsSection({
           subtitle="Click en cualquier tarjeta para ver el histórico completo"
           icon={<Activity className="h-5 w-5" />}
         >
-          <div className="grid h-full flex-1 grid-cols-1 items-center gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {trendCards.map((card) => (
               <SparklineCard
                 key={card.id}
@@ -61,11 +61,12 @@ export function SupportTrendsSection({
           title="Rendimiento por Grupo de Trabajo"
           subtitle="Promedio de todos los periodos, ordenado por volumen"
           icon={<Users className="h-5 w-5" />}
+          bodyClassName="flex flex-col"
         >
           {groupCards.length === 0 ? (
             <EmptyState title="Sin métricas por grupo de trabajo." icon={<Users />} />
           ) : (
-            <div className="grid h-full flex-1 grid-cols-1 items-stretch gap-3.5 sm:grid-cols-2">
+            <div className="grid flex-1 grid-cols-1 gap-3.5">
               {groupCards.map((card) => (
                 <Fragment key={card.id}>
                   <MetricCard
