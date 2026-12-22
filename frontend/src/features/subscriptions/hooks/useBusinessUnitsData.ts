@@ -1,13 +1,7 @@
 /**
  * Agrega los nodos por coordinador, más el bloque de radiofrecuencia.
  *
- * Ojo: aquí `complianceRate` **no se recorta a 100**, a diferencia del Sales
- * Report. Es una discrepancia intencionada (ver `lib/commercial.ts`).
- *
- * Las metas: cada nodo con el suyo (desde su nivel de nodo hacia arriba);
- * cada coordinador con el suyo, que la excepción de una zona o de un nodo no
- * mueve pero el de su site, su estado o su sucursal sí; el bloque RF y el
- * consolidado FTTH con el general del mes (ver `lib/targets.ts`).
+ * Cada coordinador suma las metas de sus nodos; FTTH general y RF usan el objetivo general.
  *
  * El filtro por métrica (`lib/metricFilter.ts`) se aplica a cada nodo o al
  * coordinador entero, sobre los totales de los nodos que los otros filtros
@@ -29,7 +23,7 @@ import type { Projection } from '@/shared/lib/projection';
 import {
   matchesFilter, filterThreshold, metricValues, type MetricFilter,
 } from '../lib/metricFilter';
-import { measuredNodes, type AbsoluteShares, type Goal, type TargetsResolver } from '../lib/targets';
+import { measuredNodes, type NodeGrowthGoals, type Goal, type TargetsResolver } from '../lib/targets';
 
 export interface BusinessUnitNode extends CommercialNode {
   type?: 'FTTH' | 'RF' | string;
@@ -48,7 +42,7 @@ export interface BusinessUnitGroup {
     growth: number;
     churn_rate: number;
     total_nodes: number;
-    /** Meta del grupo: desde el coordinador, o la general si es el bloque RF. */
+    /** Meta de crecimiento sumada por nodo. */
     goal: Goal;
   };
 }
@@ -80,7 +74,7 @@ interface UseBusinessUnitsDataParams {
   metricFilter: MetricFilter;
   /** El consolidado FTTH ya sumado, para quien no ve todas las unidades. */
   ftthFixed?: FtthNodeTotals | null;
-  shares?: AbsoluteShares;
+  growthGoals?: NodeGrowthGoals;
 }
 
 /** Un nodo con la suma de los nodos FTTH de toda la empresa en un corte. */
@@ -103,9 +97,8 @@ export function useBusinessUnitsData({
   projection: projection = null,
   metricFilter,
   ftthFixed: ftthFixed = null,
-  shares,
+  growthGoals,
 }: UseBusinessUnitsDataParams) {
-  const population = useMemo(() => Array.from(new Map(groups.flatMap((group) => group.nodes ?? []).map((node) => [node.zona_sucursal, node])).values()), [groups]);
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const threshold = filterThreshold(metricFilter, projection);
   const filtersNodes = threshold !== null && metricFilter.level === 'zone';
@@ -134,7 +127,7 @@ export function useBusinessUnitsData({
         return (coordinatorMatches || zoneMatches) && branchMatches && techMatches;
       }) ?? []).map((node) => ({
         ...node,
-        goal: targets.goal(period, [node], 'zona_sucursal', population, shares),
+        goal: targets.goal(period, [node], 'zona_sucursal', growthGoals),
         targetSource: targets.source(period, node, 'growth'),
       })).filter((node) => !filtersNodes || meets({ ...node, churn: node.gross_churn_pct }, node.goal));
 
@@ -142,9 +135,7 @@ export function useBusinessUnitsData({
 
       // La tabla lleva todos los nodos; el resumen, solo los que tienen objetivo.
       const totals = aggregateNodes(measuredNodes(targets, period, filteredNodes));
-      // El bloque RF no es un coordinador: agrupa por tecnología a través de
-      // sites y coordinadores, así que se mide contra el general.
-      const goal = targets.goal(period, filteredNodes, group.is_rf ? 'general' : 'coordinador', population, shares);
+      const goal = targets.goal(period, filteredNodes, group.is_rf ? 'general' : 'coordinador', growthGoals);
       if (filtersGroups && !meets({ ...totals, churn: totals.churn_rate }, goal)) return [];
 
       return [{
@@ -157,7 +148,7 @@ export function useBusinessUnitsData({
         },
       }];
     });
-  }, [shares, population, groups, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, threshold, filtersNodes, filtersGroups, projection]);
+  }, [growthGoals, groups, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, threshold, filtersNodes, filtersGroups, projection]);
 
   const dynamicFtthSummary = useMemo<FtthSummary>(() => {
     // Con el filtro por coordinador, solo cuentan los que lo cumplen.
@@ -172,7 +163,7 @@ export function useBusinessUnitsData({
         if (!filtersNodes) return true;
         const values = metricValues(
           { ...node, churn: node.gross_churn_pct },
-          targets.goal(period, [node], 'zona_sucursal', population, shares),
+          targets.goal(period, [node], 'zona_sucursal', growthGoals),
           { projection },
         );
         return matchesFilter(values, metricFilter, threshold);
@@ -194,7 +185,7 @@ export function useBusinessUnitsData({
         projection,
       }),
     };
-  }, [shares, population, groups, selectedBranch, normalizedSearch, period, targets, projection, filteredData, metricFilter, threshold, filtersNodes, filtersGroups, ftthFixed]);
+  }, [growthGoals, groups, selectedBranch, normalizedSearch, period, targets, projection, filteredData, metricFilter, threshold, filtersNodes, filtersGroups, ftthFixed]);
 
   return { branchList, filteredData, dynamicFtthSummary };
 }

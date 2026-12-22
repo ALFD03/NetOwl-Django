@@ -2,10 +2,8 @@
  * Objetivos comerciales: qué meta tiene cada fila y de qué color se pinta.
  *
  * Los objetivos no alteran ningún análisis, solo la meta y el cumplimiento; el
- * color lo pone el semáforo, con umbrales fijos. Por eso se aplican aquí, al
- * pintar, y no se guardan con las métricas: cambiar un objetivo en el catálogo
- * se ve al recargar, sin relanzar ningún mes. El servidor solo los sirve
- * (`services/subscriptions/analytics/objetivos.py`).
+ * color lo pone el semáforo, con umbrales fijos. Cambiar un objetivo en el catálogo
+ * se ve al recargar, sin relanzar ningún mes.
  *
  * **Manda el nivel más alto que tenga objetivo.** De más alto a más bajo:
  * sucursal → estado → site → coordinador → zona → zona-sucursal (el nodo), y el
@@ -13,19 +11,9 @@
  * nada por encima fija uno: con la zona al 10% y su coordinador al 15%, la zona
  * cumple contra el 15%. La sucursal manda sobre toda la geografía.
  *
- * Los totales **ignoran los niveles por debajo del grupo**:
- * - El total de un coordinador mira coordinador, site, estado y sucursal: la
- *   excepción de una de sus zonas o de uno de sus nodos no lo mueve.
- * - El total de un site mira site, estado y sucursal: ni el coordinador ni la
- *   zona lo mueven, porque un site reparte sus zonas entre varios coordinadores.
- * - Los totales globales (Analytics, Results, Dashboard, consolidado FTTH y
- *   bloque RF) usan el general del mes.
- *
- * Un grupo no tiene una tasa: tiene una meta, que es la suma de la meta de cada
- * zona resuelta desde el nivel del grupo. Si el grupo tiene objetivo propio (y
- * nada por encima lo anula), esa suma es exactamente su base × su tasa; si no,
- * cada zona aporta la de su site o su estado, y el grupo nunca contradice a sus
- * partes.
+ * El servidor resuelve la meta de crecimiento de cada nodo sobre toda la red.
+ * Los sites y coordinadores suman las metas de sus nodos incluso con filtros
+ * o permisos. Los consolidados generales usan el objetivo general del mes.
  *
  * **Una zona sin objetivo** (`zonas_sin_objetivo`, las nuevas) sale en la tabla
  * de su grupo pero **no entra en su resumen**: ni en la meta ni en la base, las
@@ -167,18 +155,12 @@ function indexBy(table: Record<string, TargetTier[]>): Map<string, TargetTier[]>
   return new Map(Object.entries(table ?? {}).map(([name, tiers]) => [key(name), tiers]));
 }
 
-export type AbsoluteShares = Partial<Record<"zona_sucursal" | "coordinator", Record<string, number>>>;
+export type NodeGrowthGoals = Record<string, number>;
 
 export interface TargetsResolver {
   thresholds: TargetsTrafficLight;
   /** El objetivo general del periodo (excepción del mes o tramo vigente). */
   general: (period: string) => TargetSpec;
-  /**
-   * El objetivo de un nodo (o de una zona, si se pasa solo su nombre). Solo
-   * cuentan `desde` y los niveles por encima, y entre ellos manda el más alto
-   * que tenga objetivo.
-   */
-  zone: (period: string, node: TargetNode | string | undefined, since?: TargetLevel) => TargetSpec;
   /** Qué nivel fija una métrica de un nodo: para explicar por qué rige lo que rige. */
   source: (
     period: string,
@@ -189,15 +171,13 @@ export interface TargetsResolver {
   /** Si el nodo está apartado del cumplimiento en ese periodo (zona sin objetivo). */
   withoutTarget: (period: string, node: TargetNode | string | undefined) => boolean;
   /**
-   * La meta de un conjunto de nodos, cada uno resuelto desde `desde`. Los que
-   * están sin objetivo no aportan meta y se cuentan en `zonesWithoutTarget`.
+   * Suma las metas de crecimiento por nodo; el nivel del grupo resuelve el churn.
    */
   goal: (
     period: string,
     nodes: readonly (TargetNode & { active_start?: number })[],
     since: TargetLevel,
-    population?: readonly (TargetNode & { active_start?: number })[],
-    shares?: AbsoluteShares,
+    growthGoals?: NodeGrowthGoals,
   ) => Goal;
 }
 
@@ -276,12 +256,9 @@ export function createResolver(
     return base;
   };
 
-  const zoneTarget: TargetsResolver['zone'] = (period, node, since = 'zona_sucursal') => ({
-    growth: source(period, node, 'growth', since).value,
-    churn: source(period, node, 'churn', since).value,
-  });
-
-  const goal: TargetsResolver['goal'] = (period, nodes, since, population = nodes, shares) => {
+  const goal: TargetsResolver['goal'] = (period, nodes, since, growthGoals) => {
+    const growthLevel = since === 'general' ? 'general' : 'zona_sucursal';
+    const nodeGoals = since === 'general' ? undefined : growthGoals;
     let base = 0;
     let growthGoal = 0;
     let churnAllowed = 0;
@@ -292,24 +269,12 @@ export function createResolver(
         setAsideCount += 1;
         continue;
       }
-      const target = zoneTarget(period, node, since);
+      const growth = source(period, node, 'growth', growthLevel);
+      const churn = source(period, node, 'churn', since);
       base += start;
-      const growthSource = source(period, node, 'growth', since);
-      const allocated = (since === 'coordinador' ? shares?.coordinator : since === 'zona_sucursal' ? shares?.zona_sucursal : undefined)?.[node.zona_sucursal ?? ''];
-      if (allocated !== undefined) {
-        growthGoal += allocated;
-      } else if (growthSource.absolute) {
-        const matching = population.filter((candidate) => {
-          if (withoutTarget(period, candidate)) return false;
-          const other = source(period, candidate, 'growth', since);
-          return other.level === growthSource.level && key(other.name) === key(growthSource.name);
-        });
-        const total = matching.reduce((sum, candidate) => sum + Number(candidate.active_start ?? 0), 0);
-        growthGoal += growthSource.value * (total > 0 ? start / total : 1 / Math.max(1, matching.length));
-      } else {
-        growthGoal += (start * target.growth) / 100;
-      }
-      churnAllowed += (start * target.churn) / 100;
+      growthGoal += nodeGoals?.[node.zona_sucursal ?? '']
+        ?? (growth.absolute ? 0 : (start * growth.value) / 100);
+      churnAllowed += (start * churn.value) / 100;
     }
     const extra = {
       ...(setAsideCount > 0 ? { zonesWithoutTarget: setAsideCount } : {}),
@@ -318,8 +283,12 @@ export function createResolver(
     // Sin base no hay ponderación posible: se informa el objetivo del nivel
     // tal cual, para que el rótulo no diga 0%.
     if (base <= 0) {
-      const target = nodes.length === 1 ? zoneTarget(period, nodes[0], since) : general(period);
-      return { growthPct: growthGoal > 0 ? 0 : target.growth, churnPct: target.churn, growthGoal, ...extra };
+      const growth = nodes.length === 1 ? source(period, nodes[0], 'growth', growthLevel) : undefined;
+      const churn = nodes.length === 1 ? source(period, nodes[0], 'churn', since).value : general(period).churn;
+      return {
+        growthPct: growth?.absolute || growthGoal > 0 ? 0 : growth?.value ?? general(period).growth,
+        churnPct: churn, growthGoal, ...extra,
+      };
     }
     return {
       growthPct: (growthGoal / base) * 100,
@@ -329,7 +298,7 @@ export function createResolver(
     };
   };
 
-  return { thresholds: cfg.thresholds ?? DEFAULT_TARGETS.thresholds, general, zone: zoneTarget, source, withoutTarget, goal };
+  return { thresholds: cfg.thresholds ?? DEFAULT_TARGETS.thresholds, general, source, withoutTarget, goal };
 }
 
 /**

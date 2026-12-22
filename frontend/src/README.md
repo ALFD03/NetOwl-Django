@@ -359,20 +359,18 @@ every amount is the server's `net`.
 
 ## Commercial objectives are applied here, not stored
 
-The growth target and the maximum churn (6% / 3% by default) are catalogue data served in
-the `targets` prop of the subscriptions pages. `features/subscriptions/lib/targets.ts`
-is the only place that resolves them — meta, completion and colour — and
-`hooks/useTargets` reads them from the page. Never hardcode a target or a colour threshold
-again: that is how the app ended up with the 6% written in eight files and three different
-"green" cut-offs.
+The growth target and the maximum churn (6% / 3% by default) are catalogue data
+served in the `targets` prop. The server resolves growth goals per node for both
+commercial reports and commissions (`analytics/site_compliance.py`); the client
+sums those goals in `features/subscriptions/lib/targets.ts`. Churn and colour
+thresholds are resolved in that same client module.
 
-The highest level that sets an objective wins: sucursal → state → site → coordinator → zone →
-node (zone - sucursal), then the month's general. A zone's own objective applies only if nothing above it sets one. Totals
-ignore the levels below the group: a coordinator total resolves from the coordinator up, a
-site total from the site up, and global totals use the month's general objective. Group metas are the sum of their zones'
-metas resolved from the group's level, so a group never contradicts its parts. The report
-hooks (`useSalesReportData`, `useBusinessUnitsData`) attach a `meta` to every node and group;
-components only paint.
+The highest level that sets an objective wins: sucursal → state → site → coordinator
+→ zone → node, then the month's general. Absolute growth goals are distributed equally across
+eligible zones and then across the nodes of each zone. Percentage goals apply to
+each node’s starting base. Sites, their technologies and coordinators sum
+their nodes' goals; permissions preserve the same allocation. Analytics, Results,
+Dashboard and the general FTTH and RF blocks use the month's general objective.
 
 ## Completion is never clamped
 

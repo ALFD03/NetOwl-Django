@@ -779,8 +779,9 @@ semáforo, con umbrales fijos. Por eso
 no se guardan con las métricas calculadas ni exigen relanzar nada: viven en tres
 tablas del catálogo (`CommercialTarget`, `MonthTarget`, `TargetsTrafficLight`),
 `analytics/objetivos.get_targets_config()` los sirve en los props de
-Dashboard, Analytics, Results, Sales Report y Business Units, y el cliente los
-aplica al pintar (`frontend/src/features/subscriptions/lib/targets.ts`). Cambiar un
+Dashboard, Analytics, Results, Sales Report y Business Units. El servidor
+calcula la meta de crecimiento por nodo para los reportes comerciales y Comisiones
+(`analytics/site_compliance.py`); el cliente agrupa las metas al pintar. Cambiar un
 objetivo se ve al recargar la página. Si las tablas no existen (entorno sin
 migrar), se sirve el 6% / 3% de siempre en vez de tumbar la página.
 
@@ -802,12 +803,11 @@ migrar), se sirve el 6% / 3% de siempre en vez de tumbar la página.
   zona (clave ajena) más ese texto, y se cruza con la clave `"Zona - Sucursal"`
   de la dimensión `zona_sucursal`. Las que se ofrecen al elegir salen de
   `targets.known_nodes()`, los nodos de los cierres calculados.
-- **Los totales ignoran los niveles por debajo del grupo.** El de un coordinador
-  mira coordinador, site, estado y sucursal (la excepción de una zona o de un
-  nodo no lo mueve); el de un site mira site, estado y sucursal (ni el
-  coordinador ni la zona lo mueven, porque un site reparte sus zonas entre varios
-  coordinadores). Los totales globales —Analytics, Results, Dashboard,
-  consolidado FTTH y bloque RF— usan el general del mes.
+- **Los totales de crecimiento suman las metas de sus nodos.** Los sites,
+  coordinadores y sus bloques por tecnología usan la misma meta por nodo
+  calculada sobre toda la red. El objetivo de churn de un grupo se resuelve
+  desde su nivel. Analytics, Results, Dashboard, el consolidado general FTTH,
+  el bloque RF y la empresa usan el objetivo general del mes.
 - **Zonas sin objetivo** (`ZoneWithoutTarget`, Catálogos › Ventas › Objetivos,
   varias a la vez). Para las zonas nuevas: sin base, su meta es cero, pero sus
   instalaciones y su crecimiento entraban en las cifras de su site y de su
@@ -821,13 +821,14 @@ migrar), se sirve el 6% / 3% de siempre en vez de tumbar la página.
   recibe una cuenta restringida). Un tramo por zona: para volver a medirla se le
   pone `hasta`, y los meses anteriores no cambian. Los totales globales
   (Analytics, Results, Dashboard) no lo aplican (no tienen el desglose por zona).
-- **Un grupo tiene meta, no tasa**: la suma de la meta de cada zona resuelta
-  desde el nivel del grupo. Si el grupo tiene objetivo propio eso es su base ×
-  su tasa; si no, cada zona aporta la de su site o su estado. Los objetivos
-  personalizados también admiten una cantidad entera positiva de altas netas.
-  Se reparte entre los nodos donde rige, proporcionalmente a su base inicial
-  (por igual si todos tienen base cero). Los filtros conservan esa cuota.
-  Los objetivos porcentuales admiten valores positivos superiores al 100%.
+- **Un grupo tiene meta**: la suma de las metas de crecimiento de sus nodos.
+  Los objetivos personalizados también admiten una cantidad entera positiva de altas netas.
+  Se reparte por igual entre las zonas donde rige y, dentro de cada zona,
+  entre sus nodos (zona-sucursal). Un objetivo porcentual se aplica a la base
+  inicial de cada nodo. Los filtros conservan esa cuota.
+  Los objetivos personalizados de crecimiento admiten porcentajes positivos
+  superiores al 100%; el general, las excepciones mensuales y el churn admiten
+  valores entre 0 y 100%.
 - **Crecimiento y churn se resuelven por separado.** Un tramo puede fijar solo
   uno; dentro de una entidad gana su tramo más reciente que fije esa métrica, y
   entre niveles manda el más alto que la fije.

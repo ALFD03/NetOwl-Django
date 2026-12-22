@@ -15,6 +15,7 @@ import { buildSalesSites, type ZonesConfig } from '../lib/dayReports';
 import { useCommercialReportFilters } from './useCommercialReportFilters';
 import { useSalesReportData, type SalesReportSite } from './useSalesReportData';
 import { useTargets } from './useTargets';
+import type { NodeGrowthGoals } from '../lib/targets';
 
 export interface SalesReportProps {
   reportData?: {
@@ -22,6 +23,7 @@ export interface SalesReportProps {
     periods?: string[];
     period?: string;
     day?: number | null;
+    growth_goals?: Record<string, NodeGrowthGoals>;
   };
   dayMetrics?: DayMetrics;
   zonesConfig?: ZonesConfig;
@@ -31,7 +33,7 @@ export interface SalesReportProps {
 
 export function useSalesReportPage({ reportData = {}, dayMetrics, zonesConfig }: SalesReportProps) {
   const filters = useCommercialReportFilters(dayMetrics, reportData.day);
-  const { dayData, projection } = filters;
+  const { dayData, effectiveDay, projection } = filters;
   const period = reportData.period ?? '';
 
   const sites = useMemo(
@@ -50,6 +52,7 @@ export function useSalesReportPage({ reportData = {}, dayMetrics, zonesConfig }:
     selectedTech: filters.selectedTech,
     period,
     targets,
+    growthGoals: reportData.growth_goals?.[dayData ? String(effectiveDay) : 'close'],
     metricFilter: filters.metricFilter,
     projection,
   });

@@ -347,6 +347,7 @@ def get_sales_report_data(
 def get_business_units_data(
     report_period: str | None = None,
     day: int | None = None,
+    *, include_nodes: bool = False,
 ) -> dict[str, Any]:
     """
     Genera el reporte de Business Units:
@@ -402,7 +403,8 @@ def get_business_units_data(
         rf_nodes: list[dict[str, Any]] = []
         ftth_nodes: list[dict[str, Any]] = []
 
-        for node_data in _zone_nodes(df):
+        all_nodes = _zone_nodes(df)
+        for node_data in all_nodes:
             z_key = node_data["zona"].lower()
             node_data["type"] = "RF" if z_key in rf_zones_set else "FTTH"
 
@@ -456,7 +458,8 @@ def get_business_units_data(
             "periods": available_periods,
             "dia": day,
             "ftth_summary": ftth_summary,
-            "data": final_data_list
+            "data": final_data_list,
+            **({"all_nodes": all_nodes} if include_nodes else {}),
         }
     except Exception:
         # `traceback.print_exc()` escribia a stdout, y dentro de la tarea de

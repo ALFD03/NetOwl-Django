@@ -1,10 +1,9 @@
 """Los objetivos comerciales tal y como los consume el cliente.
 
 Los objetivos no alteran ningun analisis: solo deciden la meta, el
-cumplimiento y el color con que se pinta cada cifra. Por eso no se aplican
-aqui sino en `frontend/src/features/subscriptions/lib/objetivos.ts`, y esta funcion
-solo los sirve: unas decenas de filas que viajan en los props de las paginas
-de Subscriptions.
+cumplimiento y el color con que se pinta cada cifra. Esta funcion sirve
+la configuracion; `site_compliance.py` calcula las metas de crecimiento por nodo
+y el cliente las agrupa.
 
 Todo va indexado por **nombre** (de zona, site, estado o coordinador) porque es
 la clave con la que el cliente ya cruza los nodos de los reportes contra

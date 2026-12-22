@@ -2,9 +2,8 @@
  * El objetivo de un grupo del reporte (un site, un coordinador, el bloque RF),
  * a la vista junto a su botón de exportar bajas.
  *
- * Solo se enseña: los objetivos se editan en el catálogo. La meta es la del
- * grupo, resuelta desde su nivel por el hook del reporte (ver
- * `lib/targets.ts`): el objetivo de una zona o de un nodo no la mueve.
+ * Los objetivos se editan en el catálogo. La meta del grupo suma las metas
+ * de crecimiento de sus nodos.
  */
 
 import { Target } from 'lucide-react';

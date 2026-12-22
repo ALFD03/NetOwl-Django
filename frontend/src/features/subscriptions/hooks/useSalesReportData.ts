@@ -4,9 +4,7 @@
  * Los totales se recalculan sobre los valores absolutos, no promediando
  * porcentajes.
  *
- * Aquí se resuelven también las metas: cada nodo con el suyo (desde su nivel
- * de nodo hacia arriba), y cada bloque de tecnología con el del **site**, que
- * ni el coordinador, ni la zona, ni el nodo mueven (ver `lib/targets.ts`).
+ * Cada bloque suma las metas de crecimiento de sus nodos.
  *
  * El filtro por métrica (`lib/metricFilter.ts`) se aplica a cada nodo o al
  * site entero, sobre los totales de los nodos que los otros filtros dejaron.
@@ -20,7 +18,7 @@ import { aggregateNodes, type CommercialNode } from '../lib/commercial';
 import {
   matchesFilter, filterThreshold, metricValues, type MetricFilter,
 } from '../lib/metricFilter';
-import { measuredNodes, type Goal, type TargetsResolver } from '../lib/targets';
+import { measuredNodes, type Goal, type NodeGrowthGoals, type TargetsResolver } from '../lib/targets';
 
 export type SalesReportNode = CommercialNode;
 
@@ -35,7 +33,7 @@ export interface SalesReportTechnology {
     churned: number;
     churn_rate: number;
     growth: number;
-    /** Meta del bloque, resuelta desde el site. */
+    /** Meta del bloque, sumada por nodo. */
     goal: Goal;
   };
 }
@@ -43,7 +41,7 @@ export interface SalesReportTechnology {
 export interface SalesReportSite {
   site?: string;
   technologies?: SalesReportTechnology[];
-  /** Meta del site entero (todas sus tecnologías en pantalla), resuelta desde el site. */
+  /** Meta del site entero (todas sus tecnologías en pantalla), sumada por nodo. */
   goal?: Goal;
   /** Las cifras del site entero, solo de las zonas con objetivo: su resumen sencillo. */
   totals?: { active_start: number; active_end: number; new_subs: number };
@@ -57,6 +55,7 @@ interface UseSalesReportDataParams {
   /** El periodo del reporte: decide qué tramo de objetivo está vigente. */
   period: string;
   targets: TargetsResolver;
+  growthGoals?: NodeGrowthGoals;
   /** El filtro por crecimiento, churn o proyección, por nodo o por site. */
   metricFilter: MetricFilter;
   /** Los días laborables del corte elegido; sin ellos no se filtra por proyección. */
@@ -70,10 +69,10 @@ export function useSalesReportData({
   selectedTech,
   period,
   targets,
+  growthGoals,
   metricFilter,
   projection: projection = null,
 }: UseSalesReportDataParams) {
-  const population = useMemo(() => sites.flatMap((site) => site.technologies?.flatMap((tech) => tech.nodes ?? []) ?? []), [sites]);
   const normalizedSearch = searchTerm.trim().toLowerCase();
 
   const branchList = useMemo(() => {
@@ -109,7 +108,7 @@ export function useSalesReportData({
           return (siteMatchesSearch || nodeMatchesSearch) && branchMatches;
         }) ?? []).map((node) => ({
           ...node,
-          goal: targets.goal(period, [node], 'zona_sucursal', population),
+          goal: targets.goal(period, [node], 'zona_sucursal', growthGoals),
           targetSource: targets.source(period, node, 'growth'),
         })).filter((node) => !filtersNodes || meets({ ...node, churn: node.gross_churn_pct }, node.goal));
 
@@ -128,7 +127,7 @@ export function useSalesReportData({
             reactivations: totals.reactivations,
             churn_rate: totals.churn_rate,
             growth: totals.growth,
-            goal: targets.goal(period, nodes, 'site', population),
+            goal: targets.goal(period, nodes, 'site', growthGoals),
           },
         }];
       }) ?? [];
@@ -137,13 +136,13 @@ export function useSalesReportData({
       // La del site entero, para enseñarla junto a su botón de exportar bajas:
       // sobre los mismos nodos que la tabla tiene en pantalla.
       const siteNodes = technologies.flatMap((tech) => tech.nodes ?? []);
-      const goal = targets.goal(period, siteNodes, 'site', population);
+      const goal = targets.goal(period, siteNodes, 'site', growthGoals);
       const totals = aggregateNodes(measuredNodes(targets, period, siteNodes));
       if (filtersSites && !meets({ ...totals, churn: totals.churn_rate }, goal)) return [];
       const siteTotals = { active_start: totals.active_start, active_end: totals.active_end, new_subs: totals.new_subs };
       return [{ ...site, technologies, goal, siteTotals }];
     });
-  }, [population, sites, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, projection]);
+  }, [growthGoals, sites, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, projection]);
 
   return { branchList, filteredData };
 }

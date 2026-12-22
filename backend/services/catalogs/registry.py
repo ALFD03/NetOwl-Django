@@ -770,8 +770,9 @@ def _percentage(data: dict, key: str, *, target=False) -> float | None:
 
 def _target_values(row, data: dict) -> None:
     """Crecimiento y churn: al menos uno, porque el otro puede heredarse."""
-    row.growth_pct = _percentage(data, "crecimiento_pct", target=True)
-    row.churn_pct = _percentage(data, "churn_pct", target=True)
+    personalized = isinstance(row, CommercialTarget) and row.level != "general"
+    row.growth_pct = _percentage(data, "crecimiento_pct", target=personalized)
+    row.churn_pct = _percentage(data, "churn_pct")
     count = None
     if isinstance(row, CommercialTarget):
         raw = data.get("growth_count")

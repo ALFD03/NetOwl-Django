@@ -19,7 +19,7 @@ import {
 } from './useBusinessUnitsData';
 import { useCommercialReportFilters } from './useCommercialReportFilters';
 import { useTargets } from './useTargets';
-import type { AbsoluteShares } from '../lib/targets';
+import type { NodeGrowthGoals } from '../lib/targets';
 
 export interface BusinessUnitsProps {
   buData?: {
@@ -27,8 +27,8 @@ export interface BusinessUnitsProps {
     periods?: string[];
     period?: string;
     day?: number | null;
+    growth_goals?: Record<string, NodeGrowthGoals>;
     /** Solo para quien no ve todas las unidades. */
-    absolute_shares?: Record<string, AbsoluteShares>;
     scope?: { coordinators: string[]; rf: boolean };
     ftth_totals?: { close: FtthNodeTotals; days: Record<string, FtthNodeTotals> };
   };
@@ -69,7 +69,7 @@ export function useBusinessUnitsPage({ buData = {}, dayMetrics, zonesConfig }: B
     projection,
     metricFilter: filters.metricFilter,
     ftthFixed,
-    shares: buData.absolute_shares?.[dayData ? String(effectiveDay) : 'close'],
+    growthGoals: buData.growth_goals?.[dayData ? String(effectiveDay) : 'close'],
   });
 
   return {

@@ -60,7 +60,8 @@ function TargetValues({
         <input
           type="number"
           step="0.01"
-          min="0.01"
+          min={count === undefined ? 0 : 0.01}
+          max={count === undefined ? 100 : undefined}
           required={required}
           className={modalInputClass}
           value={growth}
@@ -70,7 +71,7 @@ function TargetValues({
         />
       </Field>
       {count !== undefined && (
-        <Field label="Objetivo de crecimiento (altas netas)" hint="Altas netas totales de la entidad. Vacío para usar porcentaje.">
+        <Field label="Objetivo de crecimiento (altas netas)" hint="Se reparten por igual entre las zonas y sus nodos. Vacío para usar porcentaje.">
           <input
             type="number"
             step="1"
@@ -85,7 +86,8 @@ function TargetValues({
         <input
           type="number"
           step="0.01"
-          min="0.01"
+          min="0"
+          max="100"
           required={required}
           className={modalInputClass}
           value={churn}

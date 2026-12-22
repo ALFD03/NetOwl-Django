@@ -39,7 +39,7 @@ from services.subscriptions.analytics.lifetime import (
     get_lifetime_months,
 )
 from services.subscriptions.analytics.office_coordinators import get_office_coordinators
-from services.subscriptions.analytics.site_compliance import absolute_shares
+from services.subscriptions.analytics.site_compliance import report_growth_goals
 from services.subscriptions.api_keys import SUBS_KEYS
 
 logger = logging.getLogger(__name__)
@@ -167,12 +167,19 @@ def sales_report(request):
     """Reporte de ventas: site → tecnología → nodos, con las coordinadoras de oficina."""
     period = visible_period(request, request.GET.get("period"), get_periods)
     data = _visible_selector(request, get_sales_report_data(period, _day(request)))
+    month = (data.get("period") or "")[:7]
+    days = get_day_metrics(month)
+    zones = get_zones_config()
+    targets = get_targets_config()
+    nodes = [n for site in data.get("data") or []
+             for tech in site.get("technologies") or [] for n in tech.get("nodes") or []]
+    data["growth_goals"] = report_growth_goals(targets, zones, month, nodes, days)
     return {
         "reportData": data,
-        "dayMetrics": get_day_metrics((data.get("period") or "")[:7]),
+        "dayMetrics": days,
         "coordinadorasOficina": get_office_coordinators(data.get("period")),
-        "zonasConfig": get_zones_config(),
-        "objetivos": get_targets_config(),
+        "zonasConfig": zones,
+        "objetivos": targets,
     }
 
 
@@ -180,33 +187,26 @@ def sales_report(request):
 def business_units(request):
     """Reporte por coordinador; quien no ve todas las unidades recibe solo las suyas."""
     period = visible_period(request, request.GET.get("period"), get_periods)
-    data = _visible_selector(request, get_business_units_data(period, _day(request)))
-    day_metrics = get_day_metrics((data.get("period") or "")[:7])
+    data = _visible_selector(request, get_business_units_data(period, _day(request), include_nodes=True))
+    month = (data.get("period") or "")[:7]
+    day_metrics = get_day_metrics(month)
     zones = get_zones_config()
-    scope = unit_scope(request.user)
     targets = get_targets_config()
+    goals = report_growth_goals(targets, zones, month, data.pop("all_nodes", []), day_metrics)
+    scope = unit_scope(request.user)
     if scope is not None:
-        full_data, full_days, full_zones = data, day_metrics, zones
         data, day_metrics, zones = restrict_units(data, day_metrics, zones, scope.names(), scope.rf)
-        if any(tier.get("growth_count") is not None
-               for level in ("sucursales", "estados", "sites", "coordinadores", "zonas", "zonas_sucursal")
-               for tiers in targets.get(level, {}).values() for tier in tiers):
-            visible = {z["name"].strip().lower() for z in zones.get("zonas", [])}
-            catalog = {z["name"].strip().lower(): z for z in full_zones.get("zonas", [])}
-            month = (data.get("period") or "")[:7]
-            close = {n["zona_sucursal"]: n for g in full_data.get("data") or [] for n in g.get("nodes") or []}
-            shares = {"close": absolute_shares(targets, catalog, month, list(close.values()), visible)}
-            for day, cutoff in (full_days.get("dias") or {}).items():
-                nodes = []
-                for row in cutoff.get("dimensiones") or []:
-                    value = row["valor"]
-                    zone, _, branch = value.partition(" - ")
-                    entry = catalog.get(zone.strip().lower(), {})
-                    if entry.get("coordinador") or entry.get("type") == "RF":
-                        nodes.append({**row, "zona_sucursal": value, "zona": zone.strip(),
-                                      "sucursal": branch.strip() or "Sin Sucursal"})
-                shares[str(day)] = absolute_shares(targets, catalog, month, nodes, visible)
-            data["absolute_shares"] = shares
+        visible_close = {n["zona_sucursal"] for group in data.get("data") or [] for n in group.get("nodes") or []}
+        visible_days = {
+            str(day): {row["valor"] for row in cutoff.get("dimensiones") or []}
+            for day, cutoff in (day_metrics.get("dias") or {}).items()
+        }
+        visible_days["close"] = visible_close
+        goals = {
+            cut: {name: value for name, value in cut_goals.items() if name in visible_days.get(cut, set())}
+            for cut, cut_goals in goals.items()
+        }
+    data["growth_goals"] = goals
     return {"buData": data, "dayMetrics": day_metrics, "zonasConfig": zones, "objetivos": targets}
 
 

@@ -221,10 +221,10 @@ por churn se lee en dólares.
 ### Los indicadores
 
 `calculation._indicators` los resuelve y `site_compliance.month_indicators` los
-calcula en el servidor, con la misma regla que el cliente (`lib/targets.ts`,
-`lib/commercial.ts`) para el total de un grupo —nodo a nodo, del nivel del grupo
-hacia arriba: en un site sucursal → estado → site, en una unidad además coordinador;
-sin las zonas sin objetivo; sin recortar—. **El cliente y el servidor tienen que decir lo mismo.**
+calcula en el servidor. Los sites y unidades suman las mismas metas de crecimiento por nodo que reciben
+Sales Report y Business Units. La empresa usa el objetivo general del mes.
+Se excluyen las zonas sin objetivo y se conservan los porcentajes de
+cumplimiento sin recortar.
 
 - **% Ventas** = instalaciones / meta; **% Ingresos** = crecimiento neto / meta.
 - **Factor**: el de su site (coordinadora de oficina) o el promedio simple de las
