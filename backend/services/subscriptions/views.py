@@ -39,6 +39,7 @@ from services.subscriptions.analytics.lifetime import (
     get_lifetime_months,
 )
 from services.subscriptions.analytics.office_coordinators import get_office_coordinators
+from services.subscriptions.analytics.site_compliance import absolute_shares
 from services.subscriptions.api_keys import SUBS_KEYS
 
 logger = logging.getLogger(__name__)
@@ -183,9 +184,30 @@ def business_units(request):
     day_metrics = get_day_metrics((data.get("period") or "")[:7])
     zones = get_zones_config()
     scope = unit_scope(request.user)
+    targets = get_targets_config()
     if scope is not None:
+        full_data, full_days, full_zones = data, day_metrics, zones
         data, day_metrics, zones = restrict_units(data, day_metrics, zones, scope.names(), scope.rf)
-    return {"buData": data, "dayMetrics": day_metrics, "zonasConfig": zones, "objetivos": get_targets_config()}
+        if any(tier.get("growth_count") is not None
+               for level in ("sucursales", "estados", "sites", "coordinadores", "zonas", "zonas_sucursal")
+               for tiers in targets.get(level, {}).values() for tier in tiers):
+            visible = {z["name"].strip().lower() for z in zones.get("zonas", [])}
+            catalog = {z["name"].strip().lower(): z for z in full_zones.get("zonas", [])}
+            month = (data.get("period") or "")[:7]
+            close = {n["zona_sucursal"]: n for g in full_data.get("data") or [] for n in g.get("nodes") or []}
+            shares = {"close": absolute_shares(targets, catalog, month, list(close.values()), visible)}
+            for day, cutoff in (full_days.get("dias") or {}).items():
+                nodes = []
+                for row in cutoff.get("dimensiones") or []:
+                    value = row["valor"]
+                    zone, _, branch = value.partition(" - ")
+                    entry = catalog.get(zone.strip().lower(), {})
+                    if entry.get("coordinador") or entry.get("type") == "RF":
+                        nodes.append({**row, "zona_sucursal": value, "zona": zone.strip(),
+                                      "sucursal": branch.strip() or "Sin Sucursal"})
+                shares[str(day)] = absolute_shares(targets, catalog, month, nodes, visible)
+            data["absolute_shares"] = shares
+    return {"buData": data, "dayMetrics": day_metrics, "zonasConfig": zones, "objetivos": targets}
 
 
 @endpoint(perms=["can_view_subs_results", "can_view_subs_sales", "can_view_subs_business_units"], keys=SUBS_KEYS)

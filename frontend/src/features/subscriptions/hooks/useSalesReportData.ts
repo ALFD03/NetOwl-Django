@@ -73,6 +73,7 @@ export function useSalesReportData({
   metricFilter,
   projection: projection = null,
 }: UseSalesReportDataParams) {
+  const population = useMemo(() => sites.flatMap((site) => site.technologies?.flatMap((tech) => tech.nodes ?? []) ?? []), [sites]);
   const normalizedSearch = searchTerm.trim().toLowerCase();
 
   const branchList = useMemo(() => {
@@ -108,7 +109,7 @@ export function useSalesReportData({
           return (siteMatchesSearch || nodeMatchesSearch) && branchMatches;
         }) ?? []).map((node) => ({
           ...node,
-          goal: targets.goal(period, [node], 'zona_sucursal'),
+          goal: targets.goal(period, [node], 'zona_sucursal', population),
           targetSource: targets.source(period, node, 'growth'),
         })).filter((node) => !filtersNodes || meets({ ...node, churn: node.gross_churn_pct }, node.goal));
 
@@ -127,7 +128,7 @@ export function useSalesReportData({
             reactivations: totals.reactivations,
             churn_rate: totals.churn_rate,
             growth: totals.growth,
-            goal: targets.goal(period, nodes, 'site'),
+            goal: targets.goal(period, nodes, 'site', population),
           },
         }];
       }) ?? [];
@@ -136,13 +137,13 @@ export function useSalesReportData({
       // La del site entero, para enseñarla junto a su botón de exportar bajas:
       // sobre los mismos nodos que la tabla tiene en pantalla.
       const siteNodes = technologies.flatMap((tech) => tech.nodes ?? []);
-      const goal = targets.goal(period, siteNodes, 'site');
+      const goal = targets.goal(period, siteNodes, 'site', population);
       const totals = aggregateNodes(measuredNodes(targets, period, siteNodes));
       if (filtersSites && !meets({ ...totals, churn: totals.churn_rate }, goal)) return [];
       const siteTotals = { active_start: totals.active_start, active_end: totals.active_end, new_subs: totals.new_subs };
       return [{ ...site, technologies, goal, siteTotals }];
     });
-  }, [sites, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, projection]);
+  }, [population, sites, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, projection]);
 
   return { branchList, filteredData };
 }

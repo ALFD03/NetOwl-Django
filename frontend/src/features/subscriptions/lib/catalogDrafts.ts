@@ -102,6 +102,7 @@ export type TargetDraft = {
   role_label?: string;
   /** `YYYY-MM`; vacío es "desde siempre". */
   since: string;
+  growth_count: string;
   growth_pct: string;
   churn_pct: string;
   note: string;

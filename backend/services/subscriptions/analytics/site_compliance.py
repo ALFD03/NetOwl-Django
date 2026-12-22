@@ -43,32 +43,37 @@ logger = logging.getLogger(__name__)
 # Del nivel mas alto al mas bajo, desde el nivel del grupo hacia arriba (`CADENA` del cliente).
 _LEVELS_FROM_SITE = (("sucursal", "sucursales"), ("estado", "estados"), ("site", "sites"))
 _LEVELS_FROM_UNIT = (*_LEVELS_FROM_SITE, ("coordinador", "coordinadores"))
+_LEVELS_FROM_NODE = (*_LEVELS_FROM_UNIT, ("zona", "zonas"), ("zona_sucursal", "zonas_sucursal"))
 
 
 def _key(name: Any) -> str:
     return str(name or "").strip().lower()
 
 
-def current_value(tiers: list[dict[str, Any]] | None, month: str) -> float | None:
+def current_value(tiers: list[dict[str, Any]] | None, month: str) -> tuple[float, bool] | None:
     """El crecimiento del tramo vigente en `mes`: el mas reciente que ya empezo y lo fija.
 
-    >>> valor_vigente([{"desde": None, "crecimiento": 6}, {"desde": "2026-09", "crecimiento": 8}], "2026-10")
-    8.0
-    >>> valor_vigente([{"desde": "2026-09", "crecimiento": None}, {"desde": None, "crecimiento": 5}], "2026-10")
-    5.0
-    >>> valor_vigente([{"desde": "2026-11", "crecimiento": 8}], "2026-10") is None
+    >>> current_value([{"desde": None, "crecimiento": 6}, {"desde": "2026-09", "crecimiento": 8}], "2026-10")
+    (8.0, False)
+    >>> current_value([{"desde": "2026-09", "crecimiento": None}, {"desde": None, "crecimiento": 5}], "2026-10")
+    (5.0, False)
+    >>> current_value([{"desde": "2026-11", "crecimiento": 8}], "2026-10") is None
     True
     """
     best = None
     for tier in tiers or []:
-        if tier.get("crecimiento") is None:
+        if tier.get("crecimiento") is None and tier.get("growth_count") is None:
             continue
         since = tier.get("desde")
         if since is not None and since > month:
             continue
         if best is None or (best.get("desde") or "") <= (since or ""):
             best = tier
-    return float(best["crecimiento"]) if best else None
+    if best is None:
+        return None
+    if best.get("growth_count") is not None:
+        return float(best["growth_count"]), True
+    return float(best["crecimiento"]), False
 
 
 def overall_target(config: dict[str, Any], month: str) -> float:
@@ -118,6 +123,58 @@ class _Group:
         }
 
 
+def _growth_source(config, zones, month):
+    tables = {
+        level: {_key(k): v for k, v in (config.get(key) or {}).items()}
+        for level, key in _LEVELS_FROM_NODE
+    }
+    general = overall_target(config, month)
+
+    def locate(node):
+        zone = zones.get(_key(node["zona"]), {})
+        return {"zona": node["zona"], "zona_sucursal": node.get("zona_sucursal"),
+                "sucursal": node.get("sucursal"), "estado": zone.get("estado"),
+                "site": zone.get("site"), "coordinador": zone.get("coordinador")}
+
+    def source(node, levels):
+        location = locate(node)
+        for level, _ in levels:
+            name = _key(location.get(level))
+            value = current_value(tables[level].get(name), month)
+            if value is not None:
+                return level, name, *value
+        return "general", "", general, False
+
+    return source
+
+
+def absolute_shares(config, zones, month, nodes, visible):
+    """Cuotas de metas absolutas por nodo, calculadas antes del recorte por permisos."""
+    source = _growth_source(config, zones, month)
+    eligible = [n for n in nodes if not _without_target(config, n["zona"], month)]
+    result = {}
+    for name, levels in (("zona_sucursal", _LEVELS_FROM_NODE), ("coordinador", _LEVELS_FROM_UNIT)):
+        totals = {}
+        for node in eligible:
+            target = source(node, levels)
+            if target[-1]:
+                base, count = totals.get(target, (0, 0))
+                totals[target] = (base + float(node.get("activos_inicio") or 0), count + 1)
+        shares = {}
+        for node in eligible:
+            if _key(node["zona"]) not in visible:
+                continue
+            target = source(node, levels)
+            if target not in totals:
+                continue
+            base, count = totals[target]
+            shares[node["zona_sucursal"]] = target[2] * (
+                float(node.get("activos_inicio") or 0) / base if base > 0 else 1 / count
+            )
+        result[name] = shares
+    return result
+
+
 def month_indicators(month: str) -> dict[str, Any] | None:
     """Los cumplimientos de `mes` por site, unidad de negocio y empresa; None si no esta analizado.
 
@@ -139,30 +196,34 @@ def month_indicators(month: str) -> dict[str, Any] | None:
 
     config = get_targets_config()
     zones = {_key(z["name"]): z for z in get_zones_config()["zonas"]}
-    tables = {
-        level: {_key(k): v for k, v in (config.get(key) or {}).items()}
-        for level, key in _LEVELS_FROM_UNIT
-    }
-    general = overall_target(config, month)
+    source = _growth_source(config, zones, month)
 
-    def sum_nodes(nodes: list[dict[str, Any]], levels, locate) -> _Group:
+    all_nodes = [n for site in sales.get("data") or []
+                 for tech in site.get("technologies") or [] for n in tech.get("nodes") or []]
+    unit_groups = get_business_units_data(label).get("data") or []
+    unit_nodes = list({(n["zona"], n.get("sucursal")): n
+                       for group in unit_groups for n in group.get("nodes") or []}.values())
+
+    def sum_nodes(nodes: list[dict[str, Any]], levels, population) -> _Group:
         group = _Group()
         for node in nodes:
             if _without_target(config, node["zona"], month):
                 group.set_aside += 1
                 continue
-            location = locate(node)
-            pct = next(
-                (v for level, _ in levels
-                 if location.get(level) and (v := current_value(tables[level].get(_key(location[level])), month)) is not None),
-                general,
-            )
+            target = source(node, levels)
+            _, _, value, absolute = target
             start = float(node.get("activos_inicio") or 0)
             group.start += start
             group.final += float(node.get("activos_final") or 0)
             group.new += float(node.get("nuevos") or 0)
             group.churns += float(node.get("bajas") or 0)
-            group.meta += start * pct / 100
+            if absolute:
+                matching = [n for n in population if not _without_target(config, n["zona"], month)
+                            and source(n, levels) == target]
+                total = sum(float(n.get("activos_inicio") or 0) for n in matching)
+                group.meta += value * (start / total if total > 0 else 1 / max(1, len(matching)))
+            else:
+                group.meta += start * value / 100
         return group
 
     sites: dict[str, dict[str, Any]] = {}
@@ -170,23 +231,17 @@ def month_indicators(month: str) -> dict[str, Any] | None:
     for site in sales.get("data") or []:
         site_name = site["site"]
         nodes = [n for tech in site.get("technologies") or [] for n in tech.get("nodes") or []]
-        group = sum_nodes(
-            nodes, _LEVELS_FROM_SITE,
-            lambda n, s=site_name: {
-                "sucursal": n.get("sucursal"), "estado": zones.get(_key(n["zona"]), {}).get("estado"), "site": s,
-            },
-        )
+        group = sum_nodes(nodes, _LEVELS_FROM_SITE, all_nodes)
         sites[site_name] = group.result()
         company.add(group)
 
     units: dict[str, dict[str, Any]] = {}
-    for bu_group in (get_business_units_data(label).get("data") or []):
+    for bu_group in unit_groups:
         if bu_group.get("is_rf"):
             continue
-        def locate_unit(n, u=bu_group["coordinador"]):
-            z = zones.get(_key(n["zona"]), {})
-            return {"sucursal": n.get("sucursal"), "estado": z.get("estado"), "site": z.get("site"), "coordinador": u}
-        units[bu_group["coordinador"]] = sum_nodes(bu_group.get("nodes") or [], _LEVELS_FROM_UNIT, locate_unit).result()
+        units[bu_group["coordinador"]] = sum_nodes(
+            bu_group.get("nodes") or [], _LEVELS_FROM_UNIT, unit_nodes,
+        ).result()
 
     return {"sites": sites, "unidades": units, "empresa": company.result()}
 

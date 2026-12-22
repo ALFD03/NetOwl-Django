@@ -126,7 +126,7 @@ export function TargetsPanel({
     if (scope.length === 0) return <span className="text-slate-600">Sin nodos en los datos</span>;
 
     const lines = (['growth', 'churn'] as const)
-      .filter((metric) => row[`${metric}_pct`] !== null)
+      .filter((metric) => row[`${metric}_pct`] !== null || (metric === 'growth' && row.growth_count != null))
       .flatMap((metric) => {
         const overridden = scope
           .map((n) => resolve.source(referenceMonth, n, metric))
@@ -136,7 +136,7 @@ export function TargetsPanel({
         const where = overridden.length === scope.length ? '' : ` en ${overridden.length} de ${scope.length} nodos`;
         return [{
           metric,
-          text: `${metric === 'growth' ? 'Crec.' : 'Churn'}${where}: manda ${TARGET_LEVEL_UI[who.level].label.toLowerCase()}${who.name ? ` ${who.name}` : ''} (${formatTarget(who.value)})`,
+          text: `${metric === 'growth' ? 'Crec.' : 'Churn'}${where}: manda ${TARGET_LEVEL_UI[who.level].label.toLowerCase()}${who.name ? ` ${who.name}` : ''} (${who.absolute ? `+${who.value} altas netas` : formatTarget(who.value)})`,
         }];
       });
 
@@ -199,7 +199,7 @@ export function TargetsPanel({
       accessor: (row) => (row.since ? formatPeriodLabel(row.since) : 'Siempre'),
       sortKey: 'since',
     },
-    { header: 'Crecimiento', accessor: (row) => value(row.growth_pct), align: 'right' },
+    { header: 'Crecimiento', accessor: (row) => row.growth_count != null ? `+${row.growth_count} altas netas` : value(row.growth_pct), align: 'right' },
     { header: 'Churn máx.', accessor: (row) => value(row.churn_pct), align: 'right' },
     { header: 'Rige hoy', accessor: effectiveToday },
     { header: 'Nota', accessor: (row) => row.note || '—' },

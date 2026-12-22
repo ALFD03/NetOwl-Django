@@ -377,6 +377,7 @@ export interface LifetimeDetailResponse {
  * que empieza el siguiente. Un valor nulo no fija esa métrica.
  */
 export interface TargetTier {
+  growth_count?: number | null;
   since: string | null;
   growth: number | null;
   churn: number | null;
@@ -585,6 +586,7 @@ export interface CatalogTarget {
   /** `YYYY-MM`, o vacío si vale desde siempre. */
   since: string;
   /** Nulo: esa métrica se hereda. */
+  growth_count: number | null;
   growth_pct: number | null;
   churn_pct: number | null;
   note: string;

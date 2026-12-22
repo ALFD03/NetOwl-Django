@@ -34,12 +34,14 @@ export { TARGET_LEVEL_UI };
 /** Crecimiento y churn: vacío significa "se hereda" (salvo en el general de base). */
 function TargetValues({
   growth,
+  count,
   churn,
   inherited,
   required: required = false,
   onChange,
 }: {
   growth: string;
+  count?: string;
   churn: string;
   /**
    * El general de hoy, como referencia en el placeholder. No es necesariamente
@@ -47,7 +49,7 @@ function TargetValues({
    */
   inherited?: TargetSpec;
   required?: boolean;
-  onChange: (patch: { growth_pct?: string; churn_pct?: string }) => void;
+  onChange: (patch: { growth_pct?: string; growth_count?: string; churn_pct?: string }) => void;
 }) {
   const hint = required
     ? 'Obligatorio: no hay nivel superior del que heredar.'
@@ -58,21 +60,32 @@ function TargetValues({
         <input
           type="number"
           step="0.01"
-          min="0"
-          max="100"
+          min="0.01"
           required={required}
           className={modalInputClass}
           value={growth}
+          disabled={Boolean(count)}
           placeholder={inherited ? `Vacío: hereda (general hoy ${formatTarget(inherited.growth)})` : ''}
-          onChange={(e) => onChange({ growth_pct: e.target.value })}
+          onChange={(e) => onChange({ growth_pct: e.target.value, ...(count !== undefined ? { growth_count: '' } : {}) })}
         />
       </Field>
+      {count !== undefined && (
+        <Field label="Objetivo de crecimiento (altas netas)" hint="Altas netas totales de la entidad. Vacío para usar porcentaje.">
+          <input
+            type="number"
+            step="1"
+            min="1"
+            className={modalInputClass}
+            value={count}
+            onChange={(e) => onChange({ growth_count: e.target.value, growth_pct: '' })}
+          />
+        </Field>
+      )}
       <Field label="Churn máximo (%)" hint={hint}>
         <input
           type="number"
           step="0.01"
-          min="0"
-          max="100"
+          min="0.01"
           required={required}
           className={modalInputClass}
           value={churn}
@@ -243,6 +256,7 @@ export function TargetForm({
 
       <TargetValues
         growth={value.growth_pct}
+        count={isGeneral ? undefined : value.growth_count}
         churn={value.churn_pct}
         inherited={isGeneral ? undefined : general}
         required={isGeneral}

@@ -823,7 +823,11 @@ migrar), se sirve el 6% / 3% de siempre en vez de tumbar la página.
   (Analytics, Results, Dashboard) no lo aplican (no tienen el desglose por zona).
 - **Un grupo tiene meta, no tasa**: la suma de la meta de cada zona resuelta
   desde el nivel del grupo. Si el grupo tiene objetivo propio eso es su base ×
-  su tasa; si no, cada zona aporta la de su site o su estado.
+  su tasa; si no, cada zona aporta la de su site o su estado. Los objetivos
+  personalizados también admiten una cantidad entera positiva de altas netas.
+  Se reparte entre los nodos donde rige, proporcionalmente a su base inicial
+  (por igual si todos tienen base cero). Los filtros conservan esa cuota.
+  Los objetivos porcentuales admiten valores positivos superiores al 100%.
 - **Crecimiento y churn se resuelven por separado.** Un tramo puede fijar solo
   uno; dentro de una entidad gana su tramo más reciente que fije esa métrica, y
   entre niveles manda el más alto que la fije.

@@ -86,6 +86,7 @@ const CHAIN: readonly EntityLevel[] = ['zona_sucursal', 'zona', 'coordinador', '
  * y `sucursal` necesitan la segunda; el resto se deduce de la zona.
  */
 export interface TargetNode {
+  zona_sucursal?: string;
   zona?: string;
   sucursal?: string;
 }
@@ -97,6 +98,7 @@ export interface TargetSource {
   /** Nombre de la zona, coordinador, site o estado; vacío en el general. */
   name: string;
   value: number;
+  absolute?: boolean;
 }
 
 /**
@@ -133,18 +135,18 @@ export const monthOf = (period: string): string => String(period ?? '').slice(0,
  * que solo cambia el churn desde agosto no borra el crecimiento que la misma
  * entidad tenía antes. Nulo si ningún tramo lo fija.
  */
-export function currentValue(
+function currentTier(
   tiers: readonly TargetTier[] | undefined,
   month: string,
   metric: Metric,
-): number | null {
+): TargetTier | undefined {
   let best: TargetTier | undefined;
   for (const tier of tiers ?? []) {
-    if (tier[metric] === null || tier[metric] === undefined) continue;
+    if (tier[metric] == null && !(metric === 'growth' && tier.growth_count != null)) continue;
     if (tier.since !== null && tier.since > month) continue;
     if (!best || (best.since ?? '') <= (tier.since ?? '')) best = tier;
   }
-  return best ? (best[metric] as number) : null;
+  return best;
 }
 
 /** El objetivo general de un periodo: su excepción de mes, o el general. */
@@ -164,6 +166,8 @@ const key = (name: string | undefined): string => String(name ?? '').trim().toLo
 function indexBy(table: Record<string, TargetTier[]>): Map<string, TargetTier[]> {
   return new Map(Object.entries(table ?? {}).map(([name, tiers]) => [key(name), tiers]));
 }
+
+export type AbsoluteShares = Partial<Record<"zona_sucursal" | "coordinator", Record<string, number>>>;
 
 export interface TargetsResolver {
   thresholds: TargetsTrafficLight;
@@ -192,6 +196,8 @@ export interface TargetsResolver {
     period: string,
     nodes: readonly (TargetNode & { active_start?: number })[],
     since: TargetLevel,
+    population?: readonly (TargetNode & { active_start?: number })[],
+    shares?: AbsoluteShares,
   ) => Goal;
 }
 
@@ -259,8 +265,13 @@ export function createResolver(
     for (const level of levels) {
       const levelName = location[level];
       if (!levelName) continue;
-      const value = currentValue(tables[level].get(key(levelName)), month, metric);
-      if (value !== null) return { level, name: levelName, value };
+      const tier = currentTier(tables[level].get(key(levelName)), month, metric);
+      if (tier) {
+        if (metric === 'growth' && tier.growth_count != null) {
+          return { level, name: levelName, value: tier.growth_count, absolute: true };
+        }
+        return { level, name: levelName, value: tier[metric]! };
+      }
     }
     return base;
   };
@@ -270,7 +281,7 @@ export function createResolver(
     churn: source(period, node, 'churn', since).value,
   });
 
-  const goal: TargetsResolver['goal'] = (period, nodes, since) => {
+  const goal: TargetsResolver['goal'] = (period, nodes, since, population = nodes, shares) => {
     let base = 0;
     let growthGoal = 0;
     let churnAllowed = 0;
@@ -283,7 +294,21 @@ export function createResolver(
       }
       const target = zoneTarget(period, node, since);
       base += start;
-      growthGoal += (start * target.growth) / 100;
+      const growthSource = source(period, node, 'growth', since);
+      const allocated = (since === 'coordinador' ? shares?.coordinator : since === 'zona_sucursal' ? shares?.zona_sucursal : undefined)?.[node.zona_sucursal ?? ''];
+      if (allocated !== undefined) {
+        growthGoal += allocated;
+      } else if (growthSource.absolute) {
+        const matching = population.filter((candidate) => {
+          if (withoutTarget(period, candidate)) return false;
+          const other = source(period, candidate, 'growth', since);
+          return other.level === growthSource.level && key(other.name) === key(growthSource.name);
+        });
+        const total = matching.reduce((sum, candidate) => sum + Number(candidate.active_start ?? 0), 0);
+        growthGoal += growthSource.value * (total > 0 ? start / total : 1 / Math.max(1, matching.length));
+      } else {
+        growthGoal += (start * target.growth) / 100;
+      }
       churnAllowed += (start * target.churn) / 100;
     }
     const extra = {
@@ -294,7 +319,7 @@ export function createResolver(
     // tal cual, para que el rótulo no diga 0%.
     if (base <= 0) {
       const target = nodes.length === 1 ? zoneTarget(period, nodes[0], since) : general(period);
-      return { growthPct: target.growth, churnPct: target.churn, growthGoal: 0, ...extra };
+      return { growthPct: growthGoal > 0 ? 0 : target.growth, churnPct: target.churn, growthGoal, ...extra };
     }
     return {
       growthPct: (growthGoal / base) * 100,

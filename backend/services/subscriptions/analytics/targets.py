@@ -48,6 +48,7 @@ def _tier(row) -> dict[str, Any]:
     return {
         "desde": row.since,
         "crecimiento": _pct(row.growth_pct),
+        "growth_count": row.growth_count,
         "churn": _pct(row.churn_pct),
     }
 

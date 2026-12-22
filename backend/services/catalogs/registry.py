@@ -8,6 +8,7 @@ son un único par guardar/eliminar sobre este registro.
 from __future__ import annotations
 
 import logging
+import math
 import re
 from typing import Any
 
@@ -749,7 +750,7 @@ def _month(data: dict, key: str, *, required: bool) -> str | None:
     return value
 
 
-def _percentage(data: dict, key: str) -> float | None:
+def _percentage(data: dict, key: str, *, target=False) -> float | None:
     """Lee un porcentaje opcional entre 0 y 100; vacio es None ("hereda")."""
     gross = data.get(key)
     if gross in (None, ""):
@@ -758,6 +759,10 @@ def _percentage(data: dict, key: str) -> float | None:
         value = float(gross)
     except (TypeError, ValueError):
         raise InvalidData(f"El campo «{key}» debe ser un numero.") from None
+    if target:
+        if not math.isfinite(value) or not 0.01 <= value < 10**14:
+            raise InvalidData(f"El campo «{key}» debe ser positivo y válido con dos decimales.")
+        return value
     if not 0 <= value <= 100:
         raise InvalidData(f"El campo «{key}» debe estar entre 0 y 100.")
     return value
@@ -765,9 +770,20 @@ def _percentage(data: dict, key: str) -> float | None:
 
 def _target_values(row, data: dict) -> None:
     """Crecimiento y churn: al menos uno, porque el otro puede heredarse."""
-    row.growth_pct = _percentage(data, "crecimiento_pct")
-    row.churn_pct = _percentage(data, "churn_pct")
-    if row.growth_pct is None and row.churn_pct is None:
+    row.growth_pct = _percentage(data, "crecimiento_pct", target=True)
+    row.churn_pct = _percentage(data, "churn_pct", target=True)
+    count = None
+    if isinstance(row, CommercialTarget):
+        raw = data.get("growth_count")
+        if raw not in (None, ""):
+            try:
+                count = int(str(raw))
+            except ValueError:
+                raise InvalidData("El crecimiento absoluto debe ser un entero positivo.") from None
+            if not 0 < count <= 2147483647 or row.level == "general" or row.growth_pct is not None:
+                raise InvalidData("Indica un solo objetivo de crecimiento personalizado válido.")
+        row.growth_count = count
+    if row.growth_pct is None and count is None and row.churn_pct is None:
         raise InvalidData("Indica al menos el objetivo de crecimiento o el de churn.")
 
 
@@ -791,6 +807,7 @@ def _target(o: CommercialTarget) -> dict[str, Any]:
         "sucursal": o.branch,
         "desde": o.since or "",
         "crecimiento_pct": _pct(o.growth_pct),
+        "growth_count": o.growth_count,
         "churn_pct": _pct(o.churn_pct),
         "nota": o.note,
         "actualizado_por": o.updated_by.username if o.updated_by else "",

@@ -448,8 +448,9 @@ class CommercialTarget(models.Model):
     # `YYYY-MM`, el mismo texto con el que empiezan los `periodo_reporte`: asi
     # se compara como cadena tanto aqui como en el cliente.
     since = models.CharField(max_length=7, null=True, blank=True, db_column="desde")
-    growth_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, db_column="crecimiento_pct")
-    churn_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    growth_pct = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, db_column="crecimiento_pct")
+    growth_count = models.PositiveIntegerField(null=True, blank=True)
+    churn_pct = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=255, blank=True, default="", db_column="nota")
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="actualizado_por_id")
     updated_at = models.DateTimeField(auto_now=True, db_column="actualizado_en")
@@ -476,8 +477,14 @@ class CommercialTarget(models.Model):
                 name="objetivo_referencia_segun_nivel",
             ),
             models.CheckConstraint(
-                condition=models.Q(growth_pct__isnull=False) | models.Q(churn_pct__isnull=False),
+                condition=models.Q(growth_pct__isnull=False) | models.Q(growth_count__isnull=False) | models.Q(churn_pct__isnull=False),
                 name="objetivo_con_algun_valor",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(growth_count__isnull=True) | (
+                    models.Q(growth_count__gt=0, growth_pct__isnull=True) & ~models.Q(level="general")
+                ),
+                name="objetivo_crecimiento_absoluto_valido",
             ),
             models.CheckConstraint(
                 condition=~models.Q(level="general") | models.Q(since__isnull=True),
@@ -520,8 +527,8 @@ class MonthTarget(models.Model):
     """
 
     period = models.CharField(max_length=7, unique=True, db_column="periodo")
-    growth_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, db_column="crecimiento_pct")
-    churn_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    growth_pct = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, db_column="crecimiento_pct")
+    churn_pct = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=255, blank=True, default="", db_column="nota")
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="actualizado_por_id")
     updated_at = models.DateTimeField(auto_now=True, db_column="actualizado_en")

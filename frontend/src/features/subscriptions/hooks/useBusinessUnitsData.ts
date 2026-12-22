@@ -29,7 +29,7 @@ import type { Projection } from '@/shared/lib/projection';
 import {
   matchesFilter, filterThreshold, metricValues, type MetricFilter,
 } from '../lib/metricFilter';
-import { measuredNodes, type Goal, type TargetsResolver } from '../lib/targets';
+import { measuredNodes, type AbsoluteShares, type Goal, type TargetsResolver } from '../lib/targets';
 
 export interface BusinessUnitNode extends CommercialNode {
   type?: 'FTTH' | 'RF' | string;
@@ -80,6 +80,7 @@ interface UseBusinessUnitsDataParams {
   metricFilter: MetricFilter;
   /** El consolidado FTTH ya sumado, para quien no ve todas las unidades. */
   ftthFixed?: FtthNodeTotals | null;
+  shares?: AbsoluteShares;
 }
 
 /** Un nodo con la suma de los nodos FTTH de toda la empresa en un corte. */
@@ -102,7 +103,9 @@ export function useBusinessUnitsData({
   projection: projection = null,
   metricFilter,
   ftthFixed: ftthFixed = null,
+  shares,
 }: UseBusinessUnitsDataParams) {
+  const population = useMemo(() => Array.from(new Map(groups.flatMap((group) => group.nodes ?? []).map((node) => [node.zona_sucursal, node])).values()), [groups]);
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const threshold = filterThreshold(metricFilter, projection);
   const filtersNodes = threshold !== null && metricFilter.level === 'zone';
@@ -131,7 +134,7 @@ export function useBusinessUnitsData({
         return (coordinatorMatches || zoneMatches) && branchMatches && techMatches;
       }) ?? []).map((node) => ({
         ...node,
-        goal: targets.goal(period, [node], 'zona_sucursal'),
+        goal: targets.goal(period, [node], 'zona_sucursal', population, shares),
         targetSource: targets.source(period, node, 'growth'),
       })).filter((node) => !filtersNodes || meets({ ...node, churn: node.gross_churn_pct }, node.goal));
 
@@ -141,7 +144,7 @@ export function useBusinessUnitsData({
       const totals = aggregateNodes(measuredNodes(targets, period, filteredNodes));
       // El bloque RF no es un coordinador: agrupa por tecnología a través de
       // sites y coordinadores, así que se mide contra el general.
-      const goal = targets.goal(period, filteredNodes, group.is_rf ? 'general' : 'coordinador');
+      const goal = targets.goal(period, filteredNodes, group.is_rf ? 'general' : 'coordinador', population, shares);
       if (filtersGroups && !meets({ ...totals, churn: totals.churn_rate }, goal)) return [];
 
       return [{
@@ -154,7 +157,7 @@ export function useBusinessUnitsData({
         },
       }];
     });
-  }, [groups, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, threshold, filtersNodes, filtersGroups, projection]);
+  }, [shares, population, groups, normalizedSearch, selectedBranch, selectedTech, period, targets, metricFilter, threshold, filtersNodes, filtersGroups, projection]);
 
   const dynamicFtthSummary = useMemo<FtthSummary>(() => {
     // Con el filtro por coordinador, solo cuentan los que lo cumplen.
@@ -169,7 +172,7 @@ export function useBusinessUnitsData({
         if (!filtersNodes) return true;
         const values = metricValues(
           { ...node, churn: node.gross_churn_pct },
-          targets.goal(period, [node], 'zona_sucursal'),
+          targets.goal(period, [node], 'zona_sucursal', population, shares),
           { projection },
         );
         return matchesFilter(values, metricFilter, threshold);
@@ -191,7 +194,7 @@ export function useBusinessUnitsData({
         projection,
       }),
     };
-  }, [groups, selectedBranch, normalizedSearch, period, targets, projection, filteredData, metricFilter, threshold, filtersNodes, filtersGroups, ftthFixed]);
+  }, [shares, population, groups, selectedBranch, normalizedSearch, period, targets, projection, filteredData, metricFilter, threshold, filtersNodes, filtersGroups, ftthFixed]);
 
   return { branchList, filteredData, dynamicFtthSummary };
 }
