@@ -37,7 +37,7 @@ PERMISSION_FIELDS = VIEW_PERMISSION_FIELDS + ACTION_PERMISSION_FIELDS
 | `can_view_support` | Módulo de soporte (puerta exterior) |
 | `can_view_subs_dashboard` / `can_view_crm_dashboard` / `can_view_support_dashboard` | El dashboard de cada módulo. Exige además el permiso del módulo. Antes lo abría el del módulo; `config/0012` lo concedió a quien ya lo tenía. La raíz del módulo (`/crm/`…) redirige a la primera página que el usuario pueda ver (`primera_pagina`) |
 | `can_view_imports` | Módulo de importaciones (puerta exterior) |
-| `can_view_subs_analytics` / `..._results` / `..._lifetime` / `..._sales` / `..._business_units` | Páginas de suscripciones. Sales Report es `can_view_subs_sales` y Business Units `can_view_subs_business_units`: compartían el primero hasta `config/0015`, que concedió el nuevo a quien tenía el de ventas |
+| `can_view_subs_analytics` / `..._results` / `..._lifetime` / `..._sales` / `..._business_units` / `..._plan_changes` | Páginas de suscripciones. Sales Report es `can_view_subs_sales`, Business Units `can_view_subs_business_units` y Cambios de plan `can_view_subs_plan_changes`; los dos primeros compartían permiso hasta `config/0015` |
 | `can_view_eta` | Reporte ETA |
 | `can_view_crm_analytics` / `can_view_crm_results` | Páginas de CRM |
 | `can_view_support_analytics` / `can_view_support_results` | Páginas de soporte |

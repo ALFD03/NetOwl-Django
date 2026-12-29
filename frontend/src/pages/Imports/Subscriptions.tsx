@@ -72,8 +72,8 @@ export default function ImportSubscriptions({ odoo_fields = {} }: ImportSubscrip
             <>Formato de archivo soportado: <strong>CSV (.csv)</strong></>,
             <>Codificación de caracteres: <strong>UTF-8</strong></>,
             <>Separador de campos: <strong>Comas (,)</strong></>,
-            <><strong>Suscripciones:</strong> Debe contener orden, cliente, producto, fecha de inicio, tarifa, total.</>,
-            <><strong>Logs:</strong> Debe contener orden, fecha de cambio, nota y estado interno.</>,
+            <><strong>Suscripciones:</strong> Debe contener orden, cliente, producto, fecha de inicio, tarifa, total. Opcionales: Cliente EVPET y Estado EVPET.</>,
+            <><strong>Logs:</strong> Debe contener orden, fecha de cambio, nota y estado interno. Opcional: Diferencia (±) del cambio de plan.</>,
             <><strong>Planes Gratuitos:</strong> Export con tarifa, próxima fecha de factura y mensajes del chatter; detecta desde cuándo cada suscripción es gratuita.</>,
             <><strong>Facturas:</strong> Export global de facturas con su número, estado, estado del pago, fecha de creación y productos. Reemplaza las anteriores; Comisiones lo usa para saber qué primeras mensualidades se pagaron.</>,
           ]}

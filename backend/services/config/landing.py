@@ -11,6 +11,7 @@ LANDING_ROUTES = [
     ("/subscriptions/lifetime/", ("can_view_subs_lifetime",)),
     ("/subscriptions/sales-report/", ("can_view_subs_sales",)),
     ("/subscriptions/business-units/", ("can_view_subs_business_units",)),
+    ("/subscriptions/plan-changes/", ("can_view_subs_plan_changes",)),
     ("/subscriptions/eta-report/", ("can_view_eta",)),
     ("/crm/analytics/", ("can_view_crm_analytics",)),
     ("/crm/results/", ("can_view_crm_results",)),

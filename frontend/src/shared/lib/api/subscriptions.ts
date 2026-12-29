@@ -3,7 +3,7 @@
 import { apiClient } from './client';
 import { startAndFollow, type AnalysisJob } from './jobs';
 import type {
-  ChurnDetailResponse, LifetimeDetailResponse, SubscriptionResultsResponse,
+  ChurnDetailResponse, LifetimeDetailResponse, PlanChangesResponse, SubscriptionResultsResponse,
 } from '@/shared/types/subscriptions';
 
 export interface EtaLockRequest { period: string; lock: boolean; }
@@ -114,5 +114,17 @@ export const subscriptionsApi = {
   getLifetimeDetail: async (period: string) =>
     (await apiClient.get<LifetimeDetailResponse>('/api/subscriptions/lifetime/detail/', {
       params: { period },
+    })).data,
+
+  /**
+   * Cambios de plan y resumen EVPET de un mes.
+   *
+   * Sin `month` el backend devuelve el último mes con movimientos; la página
+   * llega con este endpoint por `apiPage`, así que este método sirve para
+   * consultas puntuales.
+   */
+  getPlanChanges: async (month?: string | null) =>
+    (await apiClient.get<PlanChangesResponse>('/api/subscriptions/plan-changes/', {
+      params: month ? { month } : {},
     })).data,
 };

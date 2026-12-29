@@ -221,3 +221,52 @@ export interface LifetimeDetailResponse {
   period: string | null;
   churned: LifetimeChurn[];
 }
+
+// --- Cambios de plan y EVPET ------------------------------------------------
+
+/** Resumen de upgrades, downgrades y clientes activos EVPET del mes seleccionado. */
+export interface PlanChangeSummary {
+  upgrades: number;
+  downgrades: number;
+  upgradeClients: number;
+  downgradeClients: number;
+  upgradeAmount: number;
+  downgradeAmount: number;
+  netAmount: number;
+  activeEvpet: number;
+}
+
+export interface EvpetStateCount {
+  state: string;
+  count: number;
+}
+
+export interface PlanChangesEvpetSummary {
+  totalEvpet: number;
+  totalSubscriptions: number;
+  byState: EvpetStateCount[];
+}
+
+/** Cliente con upgrade en el periodo y EVPET activo. */
+export interface UpgradeWithEvpetClient {
+  order: string;
+  client: string;
+  plan: string;
+  evpetState: string;
+  changeDate: string;
+  difference: number;
+}
+
+export interface PlanChangesUpgradeEvpet {
+  total: number;
+  clients: UpgradeWithEvpetClient[];
+}
+
+export interface PlanChangesResponse {
+  selectedMonth: string;
+  /** Meses con movimientos de cambio de plan, ordenados del más reciente al más antiguo. */
+  months: string[];
+  summary: PlanChangeSummary;
+  evpetSummary: PlanChangesEvpetSummary;
+  upgradeWithEvpet: PlanChangesUpgradeEvpet;
+}

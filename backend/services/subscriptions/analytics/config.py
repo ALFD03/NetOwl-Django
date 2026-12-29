@@ -96,4 +96,8 @@ SUBS_COLUMN_MAPPING = {
     "Medio": "medio",
     "Oportunidad/Administrador": "medio_supervisor",
     "Estado de la factura": "estado_factura",
+    # Servicio EVPET. Opcionales para no romper exports antiguos; los usa la
+    # página de cambios de plan.
+    "Cliente/Cliente EVPET": "cliente_evpet",
+    "Cliente/Estado EVPET": "estado_evpet",
 }

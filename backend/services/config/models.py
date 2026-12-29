@@ -43,7 +43,8 @@ VIEW_PERMISSION_FIELDS = [
     # El dashboard de cada modulo, aparte de entrar en el (ver `PermissionMatrix`).
     'can_view_subs_dashboard', 'can_view_crm_dashboard', 'can_view_support_dashboard',
     'can_view_subs_analytics', 'can_view_subs_results', 'can_view_subs_lifetime',
-    'can_view_subs_sales', 'can_view_subs_business_units', 'can_view_eta', 'can_view_crm_analytics',
+    'can_view_subs_sales', 'can_view_subs_business_units', 'can_view_subs_plan_changes', 'can_view_eta',
+    'can_view_crm_analytics',
     'can_view_crm_results', 'can_view_support_analytics', 'can_view_support_results',
     # Los tickets abiertos de hoy, de los logs de etapa. No abre pagina: recorta
     # lo que ensena el Dashboard de soporte.
@@ -134,6 +135,8 @@ class PermissionMatrix(models.Model):
     # ventas; se separo para poder dar una sin la otra. La migracion 0015 se lo
     # concedio a quien tenia el de ventas.
     can_view_subs_business_units = models.BooleanField(default=False)
+    # Cambios de plan (upgrade/downgrade) y cruce con clientes EVPET.
+    can_view_subs_plan_changes = models.BooleanField(default=False)
     can_view_eta = models.BooleanField(default=False)
 
     can_view_crm_analytics = models.BooleanField(default=False)

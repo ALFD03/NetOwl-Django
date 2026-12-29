@@ -10,6 +10,7 @@ _SUBSCRIPTION_COLUMNS = {
     "municipio": TEXT, "tipo": TEXT, "estado": TEXT, "campanna": TEXT, "fecha_factura": DATE,
     "fecha_inicio": DATE, "total": FLOAT, "tarifa": TEXT, "telefono": TEXT, "phone": TEXT, "phone2": TEXT,
     "vendedor": TEXT, "activo": BOOL, "medio": TEXT, "medio_supervisor": TEXT, "estado_factura": TEXT,
+    "cliente_evpet": TEXT, "estado_evpet": TEXT,
 }
 
 # --- Importación ---------------------------------------------------------------
@@ -20,7 +21,7 @@ SUBSCRIPTIONS = Table(TableNames.SUBSCRIPTIONS, _SUBSCRIPTION_COLUMNS, indexes=(
 SUBSCRIPTION_LINES = Table(TableNames.SUBSCRIPTIONS_B, _SUBSCRIPTION_COLUMNS)
 SUBSCRIPTION_LOGS = Table(
     TableNames.SUBSCRIPTIONS_LOGS,
-    {"orden": TEXT, "fecha_log": TIMESTAMP, "log": TEXT, "estado": TEXT},
+    {"orden": TEXT, "fecha_log": TIMESTAMP, "log": TEXT, "estado": TEXT, "diferencia": FLOAT},
 )
 # Los logs de la versión 15 de Odoo: histórico fijo, sin importador.
 SUBSCRIPTION_LOGS_V15 = Table(

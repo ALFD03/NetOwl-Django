@@ -124,6 +124,7 @@ const subscriptions: ProtectedPage[] = [
   { path: '/subscriptions/lifetime/', permissions: ['can_view_subs_lifetime'], Component: apiPage('/api/subscriptions/lifetime/', () => import('@/pages/Subscriptions/Lifetime')) },
   { path: '/subscriptions/sales-report/', permissions: ['can_view_subs_sales'], Component: apiPage('/api/subscriptions/sales-report/', () => import('@/pages/Subscriptions/SalesReport')) },
   { path: '/subscriptions/business-units/', permissions: ['can_view_subs_business_units'], Component: apiPage('/api/subscriptions/business-units/', () => import('@/pages/Subscriptions/BusinessUnits')) },
+  { path: '/subscriptions/plan-changes/', permissions: ['can_view_subs_plan_changes'], Component: apiPage('/api/subscriptions/plan-changes/', () => import('@/pages/Subscriptions/PlanChanges')) },
   { path: '/subscriptions/eta-report/', permissions: ['can_view_eta'], Component: apiPage('/api/subscriptions/eta-report/', () => import('@/pages/Subscriptions/EtaReport')) },
 ];
 

@@ -11,6 +11,7 @@ urlpatterns = [
     path("analytics/", views.analytics, name="analytics"),
     path("results/", views.results, name="results"),
     path("results/<str:period>/", views.result_detail, name="result_detail"),
+    path("plan-changes/", views.plan_changes, name="plan_changes"),
     path("lifetime/", views.lifetime, name="lifetime"),
     path("lifetime/detail/", views.lifetime_detail, name="lifetime_detail"),
     path("lifetime/run/", views.lifetime_run, name="lifetime_run"),

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 
+from pydantic import BaseModel, field_validator
+
 from core.day_metrics import previous_month
-from core.utils import clean_periods, request_int
+from core.utils import clean_periods, is_period, request_int
 from services.config.api import ApiError, endpoint
 from services.config.periods import (
     clamp_requested,
@@ -27,6 +29,7 @@ from services.subscriptions.analytics import (
     get_day_series,
     get_dimensions,
     get_periods,
+    get_plan_changes_data,
     get_sales_report_data,
     get_targets_config,
     get_zones_config,
@@ -44,6 +47,20 @@ from services.subscriptions.api_keys import SUBS_KEYS
 logger = logging.getLogger(__name__)
 
 PERIOD_DENIED = "Acceso denegado. Solo puedes ver el último periodo evaluado."
+INVALID_MONTH = "Mes inválido (se espera YYYY-MM)."
+
+
+class PlanChangesQuery(BaseModel):
+    month: str | None = None
+
+    @field_validator("month")
+    @classmethod
+    def _valid_month(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        if not is_period(value):
+            raise ValueError(INVALID_MONTH)
+        return value.strip()
 
 
 def _day(request) -> int | None:
@@ -129,6 +146,12 @@ def result_detail(request, period: str):
         "summary": closing[0] if closing else {},
         "dimensions": dims[0]["dimensiones"] if dims else {},
     }
+
+
+@endpoint(perms=["can_view_subs_plan_changes"], query=PlanChangesQuery, keys=SUBS_KEYS)
+def plan_changes(request, query: PlanChangesQuery):
+    """Cambios de plan del mes (`?month=YYYY-MM`, por defecto el último con movimientos), EVPET y clientes con upgrade y EVPET activo."""
+    return get_plan_changes_data(query.month)
 
 
 @endpoint(perms=["can_view_subs_lifetime"], keys=SUBS_KEYS)

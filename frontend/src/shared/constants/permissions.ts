@@ -30,6 +30,7 @@ export const PERMISSIONS = {
   VIEW_SUBS_LIFETIME: 'can_view_subs_lifetime',
   VIEW_SUBS_SALES: 'can_view_subs_sales',
   VIEW_SUBS_BUSINESS_UNITS: 'can_view_subs_business_units',
+  VIEW_SUBS_PLAN_CHANGES: 'can_view_subs_plan_changes',
   VIEW_ETA: 'can_view_eta',
   VIEW_CRM_ANALYTICS: 'can_view_crm_analytics',
   VIEW_CRM_RESULTS: 'can_view_crm_results',
@@ -147,7 +148,7 @@ export const PERMISSION_SECTIONS = ['Ver', 'Cargar y calcular', 'Administrar'] a
 export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
   {
     category: 'Subscriptions',
-    hint: 'Churn, ciclo de vida, ventas y el reporte regulatorio ETA.',
+    hint: 'Churn, ciclo de vida, ventas, cambios de plan y el reporte regulatorio ETA.',
     icon: Layers,
     tone: 'blue',
     perms: [
@@ -159,6 +160,7 @@ export const PERMISSION_GROUPS: readonly PermissionCategory[] = [
       { key: PERMISSIONS.VIEW_SUBS_SALES, label: 'Sales Report', section: 'Ver' },
       { key: PERMISSIONS.VIEW_SUBS_BUSINESS_UNITS, label: 'Business Units', section: 'Ver' },
       { key: PERMISSIONS.VIEW_ALL_BUSINESS_UNITS, label: 'Todas las unidades de negocio (sin él, solo las asignadas a cada usuario)', section: 'Ver' },
+      { key: PERMISSIONS.VIEW_SUBS_PLAN_CHANGES, label: 'Cambios de plan y EVPET', section: 'Ver' },
       { key: PERMISSIONS.VIEW_ETA, label: 'Reporte Regulatorio ETA', section: 'Ver' },
       { key: PERMISSIONS.VIEW_IMPORTS_SUBS, label: 'Página de importación', section: 'Ver' },
       { key: PERMISSIONS.IMPORT_SUBS, label: 'Cargar el CSV de suscripciones', section: 'Cargar y calcular' },

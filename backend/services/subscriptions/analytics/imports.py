@@ -42,7 +42,7 @@ SUBSCRIPTIONS_EXPORT = ExportSpec(
         "Tipo de Servicio", "Estado de la Suscripción", "Campaña", "Próxima Fecha de Factura", "Fecha de inicio",
         "Tarifa", "Subtotal",
     ),
-    aliases={"Active": "activo"},
+    aliases={"Active": "activo", "Cliente/Estado EVEPET": "estado_evpet"},
     types={"fecha_factura": DATE, "fecha_inicio": DATE, "total": FLOAT},
 )
 
@@ -53,11 +53,15 @@ LOGS_EXPORT = ExportSpec(
         "Logs de Cambios/Fecha de Cambio": "fecha_log",
         "Logs de Cambios/Nota": "log",
         "Logs de Cambios/Estado Interno de Suscripción": "estado",
+        # Opcional: diferencia de precio del cambio de plan (positiva upgrade,
+        # negativa downgrade). Un export antiguo sin ella carga con nulos.
+        "Logs de Cambios/Diferencia (±)": "diferencia",
     },
     required=(
         "Logs de Cambios/Suscripción", "Logs de Cambios/Fecha de Cambio",
         "Logs de Cambios/Nota", "Logs de Cambios/Estado Interno de Suscripción",
     ),
+    aliases={"Logs de Cambios/Diferencia (+-)": "diferencia"},
     types={"fecha_log": TIMESTAMP},
 )
 
@@ -65,7 +69,7 @@ LOGS_EXPORT = ExportSpec(
 _ORDER_FIELDS = [
     "cliente", "ci", "sucursal", "zona", "municipio", "tipo", "estado", "campanna", "fecha_factura",
     "fecha_inicio", "tarifa", "total", "producto", "telefono", "phone", "phone2", "vendedor", "activo", "medio",
-    "medio_supervisor", "estado_factura",
+    "medio_supervisor", "estado_factura", "cliente_evpet", "estado_evpet",
 ]
 
 
@@ -163,9 +167,20 @@ def import_subscriptions(csv_path: str) -> int:
     return len(orders)
 
 
+def _parse_difference(series: pd.Series) -> pd.Series:
+    """Convierte la diferencia monetaria de Odoo (`$+25,00`, `$-1.234,56`) a número."""
+    text = series.astype("string").str.replace(r"[^0-9,.\-+]", "", regex=True)
+    both = text.str.contains(",", regex=False, na=False) & text.str.contains(".", regex=False, na=False)
+    text = text.where(~both, text.str.replace(".", "", regex=False))
+    text = text.str.replace(",", ".", regex=False)
+    return pd.to_numeric(text, errors="coerce").astype("float64")
+
+
 def import_logs(csv_path: str) -> int:
     """Carga el export de logs y reemplaza `subscriptions-logs`."""
     logs = read_export(csv_path, LOGS_EXPORT)
+    if "diferencia" in logs:
+        logs["diferencia"] = _parse_difference(logs["diferencia"])
     with DBConnector().transaction() as cur:
         return replace(cur, SUBSCRIPTION_LOGS, logs)
 

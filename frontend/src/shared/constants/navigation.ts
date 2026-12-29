@@ -7,7 +7,7 @@
  */
 
 import {
-  Activity, BarChart3, Bell, BookMarked, ClipboardCheck, ClipboardList, Clock, CloudDownload, Contact, FileSpreadsheet, Gauge, GitBranch, FolderKanban,
+  Activity, ArrowUpDown, BarChart3, Bell, BookMarked, ClipboardCheck, ClipboardList, Clock, CloudDownload, Contact, FileSpreadsheet, Gauge, GitBranch, FolderKanban,
   HandCoins, Headset, Layers, Lock, Network, Package, ScrollText, SlidersHorizontal, Table, TrendingUp,
   UserCheck, Users,
 } from 'lucide-react';
@@ -40,6 +40,7 @@ export const APP_NAVIGATION: AppNavigationItem[] = [
       { id: 'lifetime', label: 'Ciclo de vida', href: '/subscriptions/lifetime/', icon: TrendingUp, permission: PERMISSIONS.VIEW_SUBS_LIFETIME, section: REPORTS },
       { id: 'sales', label: 'Reporte de ventas', href: '/subscriptions/sales-report/', icon: FileSpreadsheet, permission: PERMISSIONS.VIEW_SUBS_SALES, section: REPORTS },
       { id: 'business_units', label: 'Unidades de negocio', href: '/subscriptions/business-units/', icon: UserCheck, permission: PERMISSIONS.VIEW_SUBS_BUSINESS_UNITS, section: REPORTS },
+      { id: 'plan_changes', label: 'Cambios de plan', href: '/subscriptions/plan-changes/', icon: ArrowUpDown, permission: PERMISSIONS.VIEW_SUBS_PLAN_CHANGES, section: REPORTS },
       { id: 'eta', label: 'Reporte ETA', href: '/subscriptions/eta-report/', icon: Lock, permission: PERMISSIONS.VIEW_ETA, section: REPORTS },
     ],
   },

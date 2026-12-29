@@ -27,6 +27,7 @@ export type Permission =
   | 'can_view_subs_lifetime'
   | 'can_view_subs_sales'
   | 'can_view_subs_business_units'
+  | 'can_view_subs_plan_changes'
   | 'can_view_eta'
   | 'can_view_crm_analytics'
   | 'can_view_crm_results'

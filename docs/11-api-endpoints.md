@@ -91,6 +91,7 @@ slugs de equipo, áreas y piezas de pago (`propia`, `equipo`, `factor`, `bono_*`
 | POST | `/api/subscriptions/lifetime/run/` | `can_run_lifetime` | 2/m | Encola el lifetime de todos los meses; se sigue en `/api/imports/jobs/<id>/`. |
 | GET | `/api/subscriptions/sales-report/` | `can_view_subs_sales` | — | Reporte de ventas: site → tecnología → nodos, con las coordinadoras de oficina. |
 | GET | `/api/subscriptions/business-units/` | `can_view_subs_business_units` | — | Reporte por coordinador; quien no ve todas las unidades recibe solo las suyas. |
+| GET | `/api/subscriptions/plan-changes/` | `can_view_subs_plan_changes` | — | Cambios de plan de un mes (`?month=YYYY-MM`, por defecto el último con movimientos), meses disponibles, resumen EVPET y upgrades con EVPET activo. |
 | GET | `/api/subscriptions/churn/detail/` | `can_view_subs_results` o `can_view_subs_sales` o `can_view_subs_business_units` | — | Las bajas de un periodo con la ficha de cada cliente, para exportar. |
 | GET | `/api/subscriptions/eta-report/` | `can_view_eta` | — | El reporte de un periodo (`?period=YYYY-MM`, por defecto el último). |
 | GET | `/api/subscriptions/eta-report/config/` | `can_manage_eta` | — | La parametrización: excepciones individuales y pendientes. |
@@ -217,6 +218,7 @@ Vite sirve `frontend/index.html` y React Router resuelve estas rutas. La SPA red
 | `/subscriptions/lifetime/` | `can_view_subs_lifetime` |
 | `/subscriptions/sales-report/` | `can_view_subs_sales` |
 | `/subscriptions/business-units/` | `can_view_subs_business_units` |
+| `/subscriptions/plan-changes/` | `can_view_subs_plan_changes` |
 | `/subscriptions/eta-report/` | `can_view_eta` |
 | `/subscriptions/eta-report/config/` | `can_manage_eta` |
 | `/crm/` | Redirige a su primera página permitida |

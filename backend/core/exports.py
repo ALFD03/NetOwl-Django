@@ -71,7 +71,7 @@ class ExportSpec:
         """Las cabeceras para la tarjeta de requisitos de la importación."""
         aliases: dict[str, list[str]] = {}
         for alias, target in self.aliases.items():
-            aliases.setdefault(target, []).append(alias.capitalize())
+            aliases.setdefault(target, []).append(alias[:1].upper() + alias[1:])
         return [
             {
                 "name": f"{self.prefix}{header}",
@@ -95,7 +95,7 @@ class ExportSpec:
         ("Asignado a/Nombre para mostrar" -> "Asignado a").
         """
         by_key = {self._key(h): target for h, target in self.columns.items()}
-        by_key.update(self.aliases)
+        by_key.update({self._key(alias): target for alias, target in self.aliases.items()})
         headers = list(headers)
         resolved: dict[str, str] = {}
         used: set[str] = set()

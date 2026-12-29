@@ -17,6 +17,7 @@ services/subscriptions/
 │   │   ├── dimensions.py   Desglose por las seis dimensiones
 │   │   └── analyzer.py     `MetricsAnalyzer`: orquesta, calcula y persiste
 │   ├── day_metrics.py      El corte acumulado de cada día del mes
+│   ├── plan_changes.py     Upgrades/downgrades, resumen EVPET y cruce con EVPET activo
 │   ├── lifetime/           Cuánto duraron activas las bajas de cada mes
 │   ├── eta_report.py       El reporte de la reguladora
 │   ├── office_coordinators.py  Ventas y objetivo de las coordinadoras de oficina (Sales Report)
@@ -39,7 +40,8 @@ Dos entradas independientes: el export de **suscripciones** y el de **logs**.
 1. Lee con `read_export(ruta, SUBSCRIPTIONS_EXPORT)` (`core.exports`): cabeceras
    tolerantes (caja, acentos, `Activo`/`Active`), obligatorias comprobadas,
    vacíos como nulo y `fecha_inicio`/`fecha_factura` como fecha y `total` como
-   número.
+   número. `Cliente/Cliente EVPET` y `Cliente/Estado EVPET` son opcionales y se
+   guardan como `cliente_evpet` / `estado_evpet`.
 2. Descarta las filas en las que se repite la cabecera y las líneas sin
    referencia de orden: no pertenecen a ninguna suscripción y agrupadas
    formarían una fila fantasma.
@@ -103,8 +105,10 @@ cálculo** y la pantalla de catálogos, que lo usa como primera pestaña.
 ### `import_logs(ruta)`
 
 Mucho más simple: `read_export` con las cuatro columnas obligatorias (`orden`,
-`fecha_log` como `timestamp`, `log`, `estado`) y `replace` de
-`subscriptions-logs`.
+`fecha_log` como `timestamp`, `log`, `estado`), la opcional
+`Logs de Cambios/Diferencia (±)` convertida de importe (`$+25,00`) a `diferencia`
+numérica y `replace` de `subscriptions-logs`. Un export antiguo sin ella carga con
+`diferencia` nula.
 
 ---
 
@@ -367,7 +371,25 @@ análisis no la tiene, y eso no es un error.
 
 ---
 
-## 5. Lifetime (`analytics/lifetime/`)
+## 5. Cambios de plan y EVPET (`analytics/plan_changes.py`)
+
+Lee directamente `subscriptions-logs` y `subscriptions`, sin pasar por el
+análisis mensual. La diferencia del log de cambio de plan decide el sentido:
+positiva es **upgrade** y negativa **downgrade**. El mes se elige con
+`?month=YYYY-MM`; sin él se toma el último mes con movimientos. La página solo
+ofrece los meses con movimientos (no hay vista acumulada).
+
+- **Resumen**: cambios y clientes distintos de cada sentido, montos, impacto
+  neto y clientes activos EVPET.
+- **Resumen EVPET**: suscripciones con `cliente_evpet` verdadero, por
+  `estado_evpet`; compara su total contra todas las suscripciones importadas.
+  El estado es activo cuando contiene «activ».
+- **Upgrades con EVPET activo**: órdenes con algún upgrade en el mes cuyo
+  `cliente_evpet` es verdadero y `estado_evpet` contiene «activ».
+
+Los nombres de tabla se citan entre comillas porque contienen guiones.
+
+## 6. Lifetime (`analytics/lifetime/`)
 
 Responde **cuánto duraron activas las suscripciones que se dieron de baja en un
 mes**. Se elige el mes en la página y se ven sus bajas —las mismas que cuenta el
@@ -444,7 +466,7 @@ demás se calcula al leer, sobre unas miles de filas:
 El detalle no viaja en la página: lo pide el botón de exportar a
 `api/lifetime/detalle/`.
 
-## 6. El reporte ETA (`analytics/eta_report.py`)
+## 7. El reporte ETA (`analytics/eta_report.py`)
 
 Las matrices que se declaran a la reguladora, calculadas sobre **los activos al
 cierre de un mes**.
@@ -612,7 +634,7 @@ clasificar y bloquearía el reporte entero.
 
 ---
 
-## 7. Lectura de resultados (`analytics/queries.py`)
+## 8. Lectura de resultados (`analytics/queries.py`)
 
 | Función | Devuelve |
 |---|---|
@@ -660,7 +682,7 @@ Las tarjetas del año no usan el semáforo: sus umbrales son mensuales.
 
 ---
 
-## 8. Los catálogos de referencia (`models.py`; la pantalla vive en `services/catalogs/`)
+## 9. Los catálogos de referencia (`models.py`; la pantalla vive en `services/catalogs/`)
 
 ### Los modelos
 
@@ -860,7 +882,7 @@ hecha desde la web.
 
 ---
 
-## 9. Vistas
+## 10. Vistas
 
 ### `views.py`
 
@@ -872,6 +894,7 @@ hecha desde la web.
 | `/lifetime/` | `Subscriptions/Lifetime` | `can_view_subs_lifetime` |
 | `/sales-report/` | `Subscriptions/SalesReport` | `can_view_subs_sales` |
 | `/business-units/` | `Subscriptions/BusinessUnits` | `can_view_subs_business_units` |
+| `/plan-changes/` | `Subscriptions/PlanChanges` | `can_view_subs_plan_changes` |
 
 `analytics`, `sales_report` y `business_units` envían además `dayMetrics` (el mes
 completo) en los props: **seleccionar un día es una lectura de cliente**.

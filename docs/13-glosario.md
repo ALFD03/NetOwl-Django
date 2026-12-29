@@ -52,6 +52,15 @@ Vocabulario de negocio y de código, con el nombre exacto que usa el sistema.
 | **Días desde la instalación** | Fecha de baja − `fecha_inicio`: la antigüedad entera de la suscripción |
 | **Instaladas desde 2026** | La población que mide la página de lifetime: las bajas con `fecha_inicio` desde el 01/01/2026, sin las campañas «Sin campanna» y «Exonerado» |
 
+## Cambios de plan y EVPET
+
+| Término | Definición |
+|---|---|
+| **Diferencia del log** | `diferencia` de una nota de cambio de plan: positiva si el plan nuevo cuesta más, negativa si cuesta menos |
+| **Upgrade** | Log con diferencia positiva |
+| **Downgrade** | Log con diferencia negativa |
+| **EVPET** | Servicio adicional del cliente; `cliente_evpet` indica si lo tiene y `estado_evpet` su estado. Un estado activo es el que contiene «activ» |
+
 ## CRM
 
 | Término | Definición |
